@@ -38,15 +38,15 @@ jobs:
       - name: Build Debug APK (Installable)
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Build Release APK (Minified)
-        run: gradle assembleRelease --no-daemon --stacktrace
-
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: SynGO-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Build Release APK (Minified)
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Upload Release APK (Unsigned)
         uses: actions/upload-artifact@v4
