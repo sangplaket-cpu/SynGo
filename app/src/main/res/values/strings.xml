@@ -9,7 +9,7 @@
     <string name="nav_vault">Vault</string>
     <string name="nav_settings">Settings</string>
     <string name="bridge_title">Google Auth Auto-Paste</string>
-    <string name="bridge_subtitle">Open Google Authenticator (or tap its PIN once to copy), then return to your target app for automatic paste.</string>
+    <string name="bridge_subtitle">Open Google Authenticator once during setup. SynGO will only fetch a PIN automatically when you open a registered target URL/app, and re-fetch if the PIN is rejected.</string>
     <string name="last_captured_pin">Last Captured PIN</string>
     <string name="clear_pin">Clear</string>
     <string name="captured_from">Captured from %s</string>

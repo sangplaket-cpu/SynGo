@@ -9,7 +9,7 @@
     <string name="nav_vault">Vault</string>
     <string name="nav_settings">Pengaturan</string>
     <string name="bridge_title">Auto-Paste Google Auth</string>
-    <string name="bridge_subtitle">Buka Google Authenticator (atau ketuk PIN 1x untuk menyalin jika layar diproteksi), lalu kembali ke aplikasi tujuan agar PIN otomatis ditempel.</string>
+    <string name="bridge_subtitle">Cukup buka Google Authenticator 1x saat setting. SynGO hanya akan membaca PIN otomatis saat Anda membuka URL/aplikasi target, dan membaca ulang jika PIN ditolak/salah.</string>
     <string name="last_captured_pin">PIN Terakhir Ditangkap</string>
     <string name="clear_pin">Hapus</string>
     <string name="captured_from">Ditangkap dari %s</string>

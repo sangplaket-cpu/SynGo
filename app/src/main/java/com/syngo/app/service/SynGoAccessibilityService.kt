@@ -3,6 +3,7 @@ package com.syngo.app.service
 import android.accessibilityservice.AccessibilityService
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -35,11 +36,31 @@ class SynGoAccessibilityService : AccessibilityService() {
     @Volatile
     private var activePackages: Set<String> = emptySet()
 
+    private enum class FetchPhase {
+        IDLE,
+        FETCHING_FROM_AUTH,
+        RETURNING_TO_TARGET
+    }
+
+    private data class PendingFetch(
+        val ruleId: String,
+        val targetPackage: String,
+        val authLabelFilter: String,
+        val startedAtMs: Long,
+        var phase: FetchPhase
+    )
+
+    @Volatile
+    private var pendingFetch: PendingFetch? = null
+
     private var clipboardManager: ClipboardManager? = null
     private var lastFilledPackage: String? = null
     private var lastFilledCode: String? = null
     private var lastFilledAtMs: Long = 0L
     private var lastEventProcessedAtMs: Long = 0L
+    private var lastFetchAttemptAtMs: Long = 0L
+    private var retryWindowStartMs: Long = 0L
+    private var retryCountInWindow: Int = 0
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         val clip = clipboardManager?.primaryClip ?: return@OnPrimaryClipChangedListener
@@ -71,7 +92,14 @@ class SynGoAccessibilityService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastEventProcessedAtMs < DEBOUNCE_MS) return
 
-        // Mode 1: Inside Google Authenticator -> extract (label, pin) pairs and filter by allowed rules
+        // Expire stale pending fetch after 6 seconds
+        pendingFetch?.let { pf ->
+            if (now - pf.startedAtMs > FETCH_TIMEOUT_MS) {
+                pendingFetch = null
+            }
+        }
+
+        // Mode 1: Inside Google Authenticator -> capture ONLY allowed PINs & return if auto-fetching
         if (pkg == GOOGLE_AUTH_PACKAGE) {
             lastEventProcessedAtMs = now
             val root = rootInActiveWindow
@@ -91,6 +119,9 @@ class SynGoAccessibilityService : AccessibilityService() {
             val rules = activeRules
             if (rules.isEmpty()) return
 
+            var capturedForPending = false
+            val pf = pendingFetch
+
             for ((label, pin) in pairs) {
                 for (rule in rules) {
                     val filter = rule.authLabelFilter.trim()
@@ -103,13 +134,21 @@ class SynGoAccessibilityService : AccessibilityService() {
                             rawPin = pin,
                             sourceLabel = label.ifBlank { "Google Authenticator" }
                         )
+                        if (pf != null && pf.phase == FetchPhase.FETCHING_FROM_AUTH && pf.ruleId == rule.id) {
+                            capturedForPending = true
+                        }
                     }
                 }
+            }
+
+            if (capturedForPending && pf != null) {
+                pf.phase = FetchPhase.RETURNING_TO_TARGET
+                performGlobalAction(GLOBAL_ACTION_BACK)
             }
             return
         }
 
-        // Mode 2: Inside a bound target app -> verify browser URL (if set) AND verify OTP is needed
+        // Mode 2: Inside a bound target app -> only trigger if URL matches AND OTP field exists
         if (!activePackages.contains(pkg)) return
         lastEventProcessedAtMs = now
 
@@ -134,13 +173,54 @@ class SynGoAccessibilityService : AccessibilityService() {
                 }
             } ?: return@launch
 
+            val editableNodes = mutableListOf<AccessibilityNodeInfo>()
+            collectEditableNodes(root, editableNodes)
+            if (editableNodes.isEmpty()) return@launch
+
+            val screenHasOtpContext = hasOtpScreenContext(root)
+            val targetNodes = findOtpTargetNodes(
+                nodes = editableNodes,
+                hintRegex = matchedBinding.fieldHintRegex,
+                screenHasOtpContext = screenHasOtpContext
+            )
+            if (targetNodes.isEmpty()) return@launch
+
+            // Clear pending fetch once we are back on target
+            if (pendingFetch?.targetPackage == pkg) {
+                pendingFetch = null
+            }
+
+            // Check if the target app rejected the previous PIN
+            val invalidErrorShown = hasInvalidOtpError(root)
+            if (invalidErrorShown && pkg == lastFilledPackage) {
+                val elapsedSinceFill = SystemClock.elapsedRealtime() - lastFilledAtMs
+                if (elapsedSinceFill in RETRY_MIN_DELAY_MS..RETRY_WINDOW_MS) {
+                    if (SystemClock.elapsedRealtime() - retryWindowStartMs > RETRY_WINDOW_MS) {
+                        retryWindowStartMs = SystemClock.elapsedRealtime()
+                        retryCountInWindow = 0
+                    }
+                    if (retryCountInWindow < MAX_RETRIES_PER_WINDOW) {
+                        retryCountInWindow++
+                        capturedOtpHolder.invalidateRule(matchedBinding.id, pkg)
+                        lastFilledCode = null
+                        triggerOnDemandAuthFetch(matchedBinding)
+                        return@launch
+                    }
+                }
+            }
+
             val allowWildcardClipboard = matchedBinding.authLabelFilter.trim() == "*" ||
                 matchedBinding.authLabelFilter.isBlank()
 
-            val code = capturedOtpHolder.getValidPinForRule(matchedBinding.id, pkg)
+            val code = capturedOtpHolder.getValidPinForRule(matchedBinding.id, pkg, PIN_FRESH_MS)
                 ?: totpRepository.generateCodeForAccount(matchedBinding.accountId)
-                ?: (if (allowWildcardClipboard) capturedOtpHolder.getValidPin() else null)
-                ?: return@launch
+                ?: (if (allowWildcardClipboard) capturedOtpHolder.getValidPin(PIN_FRESH_MS) else null)
+
+            // If no fresh PIN is cached yet, fetch on-demand from Google Authenticator right now
+            if (code == null) {
+                triggerOnDemandAuthFetch(matchedBinding)
+                return@launch
+            }
 
             if (pkg == lastFilledPackage && code == lastFilledCode &&
                 SystemClock.elapsedRealtime() - lastFilledAtMs < COOLDOWN_MS
@@ -148,17 +228,7 @@ class SynGoAccessibilityService : AccessibilityService() {
                 return@launch
             }
 
-            val editableNodes = mutableListOf<AccessibilityNodeInfo>()
-            collectEditableNodes(root, editableNodes)
-            if (editableNodes.isEmpty()) return@launch
-
-            val screenHasOtpContext = hasOtpScreenContext(root)
-            val filled = injectCodeIntoNodes(
-                nodes = editableNodes,
-                code = code,
-                hintRegex = matchedBinding.fieldHintRegex,
-                screenHasOtpContext = screenHasOtpContext
-            )
+            val filled = applyCodeToNodes(targetNodes, code)
             if (filled) {
                 lastFilledPackage = pkg
                 lastFilledCode = code
@@ -170,6 +240,25 @@ class SynGoAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private fun triggerOnDemandAuthFetch(binding: AppBinding) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastFetchAttemptAtMs < FETCH_COOLDOWN_MS) return
+        if (pendingFetch != null) return
+
+        val launchIntent = packageManager.getLaunchIntentForPackage(GOOGLE_AUTH_PACKAGE) ?: return
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+
+        lastFetchAttemptAtMs = now
+        pendingFetch = PendingFetch(
+            ruleId = binding.id,
+            targetPackage = binding.targetPackageName,
+            authLabelFilter = binding.authLabelFilter,
+            startedAtMs = now,
+            phase = FetchPhase.FETCHING_FROM_AUTH
+        )
+        startActivity(launchIntent)
     }
 
     override fun onInterrupt() {
@@ -218,6 +307,14 @@ class SynGoAccessibilityService : AccessibilityService() {
         if (texts.isEmpty()) return false
         val joined = texts.joinToString(" ").lowercase()
         return OTP_CONTEXT_KEYWORDS.any { joined.contains(it) }
+    }
+
+    private fun hasInvalidOtpError(root: AccessibilityNodeInfo): Boolean {
+        val texts = mutableListOf<String>()
+        collectVisibleTexts(root, texts)
+        if (texts.isEmpty()) return false
+        val joined = texts.joinToString(" ").lowercase()
+        return INVALID_OTP_KEYWORDS.any { joined.contains(it) }
     }
 
     private fun hasAnyReadableText(node: AccessibilityNodeInfo?): Boolean {
@@ -274,7 +371,6 @@ class SynGoAccessibilityService : AccessibilityService() {
     ) {
         if (node == null) return
         val viewId = node.viewIdResourceName?.lowercase().orEmpty()
-        // Never treat a browser's URL bar or search bar as an OTP input field
         if (node.isEditable && node.isEnabled && node.isVisibleToUser &&
             !isAddressBarViewId(viewId) && !viewId.contains("search_box")
         ) {
@@ -285,31 +381,21 @@ class SynGoAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun injectCodeIntoNodes(
+    private fun findOtpTargetNodes(
         nodes: List<AccessibilityNodeInfo>,
-        code: String,
         hintRegex: String?,
         screenHasOtpContext: Boolean
-    ): Boolean {
-        val regex = hintRegex?.takeIf { it.isNotBlank() }?.let { runCatching { Regex(it, RegexOption.IGNORE_CASE) }.getOrNull() }
-
-        // Case 1: Split-box OTP (e.g. 6 separate 1-char boxes)
+    ): List<AccessibilityNodeInfo> {
         val singleCharBoxes = nodes.filter { it.maxTextLength == 1 }
-        if (singleCharBoxes.size == code.length) {
-            var allOk = true
-            singleCharBoxes.forEachIndexed { index, node ->
-                val args = Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, code[index].toString())
-                }
-                if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-                    allOk = false
-                }
-            }
-            return allOk
+        if (singleCharBoxes.size in 6..8) {
+            return singleCharBoxes
         }
 
-        // Case 2: Single OTP EditText (only when field explicitly looks like OTP or screen has OTP context)
-        val targetNode = nodes.firstOrNull { node ->
+        val regex = hintRegex?.takeIf { it.isNotBlank() }?.let {
+            runCatching { Regex(it, RegexOption.IGNORE_CASE) }.getOrNull()
+        }
+
+        val singleNode = nodes.firstOrNull { node ->
             if (regex != null) {
                 val meta = "${node.hintText ?: ""} ${node.viewIdResourceName ?: ""} ${node.contentDescription ?: ""}"
                 regex.containsMatchIn(meta)
@@ -320,14 +406,32 @@ class SynGoAccessibilityService : AccessibilityService() {
             nodes.firstOrNull { it.isFocused } ?: nodes.singleOrNull()
         } else {
             null
-        } ?: return false
+        }
 
-        if (targetNode.text?.toString() == code) return false
+        return if (singleNode != null) listOf(singleNode) else emptyList()
+    }
+
+    private fun applyCodeToNodes(targetNodes: List<AccessibilityNodeInfo>, code: String): Boolean {
+        if (targetNodes.size == code.length) {
+            var allOk = true
+            targetNodes.forEachIndexed { index, node ->
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, code[index].toString())
+                }
+                if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                    allOk = false
+                }
+            }
+            return allOk
+        }
+
+        val node = targetNodes.firstOrNull() ?: return false
+        if (node.text?.toString() == code) return false
 
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, code)
         }
-        return targetNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
     private fun looksLikeOtpEditText(node: AccessibilityNodeInfo): Boolean {
@@ -376,7 +480,18 @@ class SynGoAccessibilityService : AccessibilityService() {
             "security code", "kode keamanan", "6-digit", "6 digit",
             "enter code", "masukkan kode"
         )
+        val INVALID_OTP_KEYWORDS = listOf(
+            "invalid", "incorrect", "wrong", "expired", "tidak valid",
+            "kode salah", "pin salah", "kedaluwarsa", "kadaluarsa",
+            "try again", "coba lagi", "verification failed"
+        )
         const val DEBOUNCE_MS = 150L
-        const val COOLDOWN_MS = 5_000L
+        const val COOLDOWN_MS = 6_000L
+        const val PIN_FRESH_MS = 20_000L
+        const val FETCH_COOLDOWN_MS = 4_000L
+        const val FETCH_TIMEOUT_MS = 6_000L
+        const val RETRY_MIN_DELAY_MS = 2_500L
+        const val RETRY_WINDOW_MS = 30_000L
+        const val MAX_RETRIES_PER_WINDOW = 2
     }
 }

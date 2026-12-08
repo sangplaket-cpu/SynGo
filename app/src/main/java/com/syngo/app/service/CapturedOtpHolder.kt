@@ -92,6 +92,11 @@ class CapturedOtpHolder @Inject constructor() {
         }
     }
 
+    fun invalidateRule(ruleId: String, targetPackage: String) {
+        _pinsByRule.value = _pinsByRule.value - ruleId
+        _pinsByPackage.value = _pinsByPackage.value - targetPackage
+    }
+
     fun clear() {
         _latestPin.value = null
         _pinsByPackage.value = emptyMap()
