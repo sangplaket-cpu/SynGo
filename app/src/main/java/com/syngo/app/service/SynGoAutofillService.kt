@@ -9,11 +9,9 @@ import android.service.autofill.FillRequest
 import android.service.autofill.FillResponse
 import android.service.autofill.SaveCallback
 import android.service.autofill.SaveRequest
-import android.view.View
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
-import com.syngo.app.R
 import com.syngo.domain.model.InputMode
 import com.syngo.domain.repository.BindingRepository
 import com.syngo.domain.repository.TotpRepository
@@ -126,7 +124,7 @@ class SynGoAutofillService : AutofillService() {
             node.contentDescription?.let { append(it) }
         }.lowercase()
 
-        if (hints.contains(View.AUTOFILL_HINT_2FA_APP_OTP) ||
+        if (hints.contains("2faappotp") ||
             hints.contains("otp") ||
             hints.contains("totp") ||
             hints.contains("pin") ||
