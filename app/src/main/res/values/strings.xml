@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SynGO</string>
+    <string name="autofill_service_label">SynGO Auto-Fill OTP</string>
+    <string name="accessibility_service_label">SynGO Direct OTP Input</string>
+    <string name="accessibility_service_description">Detects OTP input fields only in apps you explicitly bind in SynGO so your TOTP PIN can be filled automatically. SynGO works 100% offline and never reads other apps.</string>
+
+    <string name="nav_vault">Vault</string>
+    <string name="nav_settings">Settings</string>
+    <string name="search_accounts_hint">Search issuer or account</string>
+    <string name="add_account">Add Account</string>
+    <string name="scan_qr_now">Scan Google Authenticator QR</string>
+    <string name="manual_entry">Enter Secret Manually</string>
+    <string name="empty_vault_title">No TOTP accounts yet</string>
+    <string name="empty_vault_subtitle">In Google Authenticator, tap Transfer accounts -> Export accounts, then scan the QR code here.</string>
+    <string name="copied_to_clipboard">OTP copied to clipboard</string>
+    <string name="bind_app">Bind App</string>
+    <string name="bound_apps_count">%d bound app(s)</string>
+    <string name="delete_account">Delete account</string>
+
+    <string name="scanner_title">Import TOTP</string>
+    <string name="scanner_hint">Point camera at Google Authenticator Export QR or standard otpauth:// QR</string>
+    <string name="camera_permission_needed">Camera permission is required to scan QR codes.</string>
+    <string name="grant_camera_permission">Grant Camera Permission</string>
+    <string name="import_selected">Import (%d)</string>
+    <string name="issuer_label">Service / Issuer</string>
+    <string name="account_label">Account Name / Email</string>
+    <string name="secret_label">Base32 Secret Key</string>
+    <string name="save_account">Save Account</string>
+
+    <string name="binding_title">Target App Binding</string>
+    <string name="search_apps_hint">Search installed apps</string>
+    <string name="auto_submit_label">Auto-submit after filling</string>
+    <string name="input_mode_label">Auto-input method</string>
+    <string name="mode_both">Autofill + Direct Accessibility</string>
+    <string name="mode_autofill">Autofill Only</string>
+    <string name="mode_accessibility">Direct Accessibility Only</string>
+
+    <string name="settings_title">Settings &amp; Services</string>
+    <string name="service_status_section">Auto-Input Services</string>
+    <string name="autofill_title">Android Autofill Service</string>
+    <string name="accessibility_title">Direct Auto-Input (Accessibility)</string>
+    <string name="status_active">Active</string>
+    <string name="status_inactive">Inactive</string>
+    <string name="open_system_settings">Configure</string>
+    <string name="disclosure_title">Accessibility Service Disclosure</string>
+    <string name="disclosure_body">SynGO uses Android Accessibility Service solely to detect OTP input fields inside apps you explicitly bind and insert your generated TOTP PIN. SynGO has zero internet permission and never reads or logs unrelated screens.</string>
+    <string name="disclosure_agree">Continue to Settings</string>
+    <string name="cancel">Cancel</string>
+    <string name="security_section">Security</string>
+    <string name="biometric_lock_title">Biometric App Lock</string>
+    <string name="biometric_lock_subtitle">Require fingerprint or face unlock when opening SynGO</string>
+    <string name="theme_section">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="unlock_prompt_title">Unlock SynGO</string>
+    <string name="unlock_prompt_subtitle">Verify your identity to access your TOTP vault</string>
+    <string name="unlock_button">Unlock Vault</string>
+</resources>

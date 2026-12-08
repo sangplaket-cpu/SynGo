@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SynGO</string>
+    <string name="autofill_service_label">SynGO Isi Otomatis OTP</string>
+    <string name="accessibility_service_label">SynGO Input Langsung OTP</string>
+    <string name="accessibility_service_description">Mendeteksi kolom input OTP hanya pada aplikasi yang Anda pilih di SynGO agar PIN TOTP dapat diisi otomatis. SynGO berjalan 100% offline dan tidak membaca layar aplikasi lain.</string>
+
+    <string name="nav_vault">Vault</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="search_accounts_hint">Cari layanan atau akun</string>
+    <string name="add_account">Tambah Akun</string>
+    <string name="scan_qr_now">Scan QR Google Authenticator</string>
+    <string name="manual_entry">Input Secret Manual</string>
+    <string name="empty_vault_title">Belum ada akun TOTP</string>
+    <string name="empty_vault_subtitle">Di Google Authenticator, buka Transfer akun -> Ekspor akun, lalu pindai kode QR-nya di sini.</string>
+    <string name="copied_to_clipboard">OTP disalin ke clipboard</string>
+    <string name="bind_app">Ikat Aplikasi</string>
+    <string name="bound_apps_count">%d aplikasi terikat</string>
+    <string name="delete_account">Hapus akun</string>
+
+    <string name="scanner_title">Impor TOTP</string>
+    <string name="scanner_hint">Arahkan kamera ke QR Ekspor Google Authenticator atau QR otpauth://</string>
+    <string name="camera_permission_needed">Izin kamera diperlukan untuk memindai kode QR.</string>
+    <string name="grant_camera_permission">Izinkan Kamera</string>
+    <string name="import_selected">Impor (%d)</string>
+    <string name="issuer_label">Layanan / Issuer</string>
+    <string name="account_label">Nama Akun / Email</string>
+    <string name="secret_label">Secret Key Base32</string>
+    <string name="save_account">Simpan Akun</string>
+
+    <string name="binding_title">Ikat Aplikasi Tujuan</string>
+    <string name="search_apps_hint">Cari aplikasi terpasang</string>
+    <string name="auto_submit_label">Kirim otomatis setelah mengisi</string>
+    <string name="input_mode_label">Metode auto-input</string>
+    <string name="mode_both">Autofill + Aksesibilitas Langsung</string>
+    <string name="mode_autofill">Hanya Autofill</string>
+    <string name="mode_accessibility">Hanya Aksesibilitas Langsung</string>
+
+    <string name="settings_title">Pengaturan &amp; Layanan</string>
+    <string name="service_status_section">Layanan Auto-Input</string>
+    <string name="autofill_title">Layanan Autofill Android</string>
+    <string name="accessibility_title">Auto-Input Langsung (Aksesibilitas)</string>
+    <string name="status_active">Aktif</string>
+    <string name="status_inactive">Nonaktif</string>
+    <string name="open_system_settings">Atur</string>
+    <string name="disclosure_title">Penjelasan Layanan Aksesibilitas</string>
+    <string name="disclosure_body">SynGO menggunakan Layanan Aksesibilitas Android hanya untuk mendeteksi kolom input OTP di aplikasi yang Anda ikat dan mengisikan PIN TOTP Anda. SynGO tidak memiliki izin internet dan tidak pernah membaca layar lain.</string>
+    <string name="disclosure_agree">Lanjut ke Pengaturan</string>
+    <string name="cancel">Batal</string>
+    <string name="security_section">Keamanan</string>
+    <string name="biometric_lock_title">Kunci Biometrik</string>
+    <string name="biometric_lock_subtitle">Wajibkan sidik jari atau wajah saat membuka SynGO</string>
+    <string name="theme_section">Tampilan</string>
+    <string name="theme_system">Sistem</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="unlock_prompt_title">Buka SynGO</string>
+    <string name="unlock_prompt_subtitle">Verifikasi identitas Anda untuk mengakses vault TOTP</string>
+    <string name="unlock_button">Buka Vault</string>
+</resources>
