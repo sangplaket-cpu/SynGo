@@ -18,6 +18,29 @@ class CapturedOtpHolder @Inject constructor() {
     private val _latestPin = MutableStateFlow<CapturedPin?>(null)
     val latestPin: StateFlow<CapturedPin?> = _latestPin.asStateFlow()
 
+    private val _pinsByPackage = MutableStateFlow<Map<String, CapturedPin>>(emptyMap())
+    val pinsByPackage: StateFlow<Map<String, CapturedPin>> = _pinsByPackage.asStateFlow()
+
+    private val _screenReadBlocked = MutableStateFlow(false)
+    val screenReadBlocked: StateFlow<Boolean> = _screenReadBlocked.asStateFlow()
+
+    fun setScreenReadBlocked(blocked: Boolean) {
+        _screenReadBlocked.value = blocked
+    }
+
+    fun updatePinForPackage(targetPackage: String, rawPin: String, sourceLabel: String): String? {
+        val digitsOnly = rawPin.filter { it.isDigit() }
+        if (digitsOnly.length !in 6..8) return null
+        val entry = CapturedPin(
+            pin = digitsOnly,
+            capturedAtMs = System.currentTimeMillis(),
+            source = sourceLabel
+        )
+        _pinsByPackage.value = _pinsByPackage.value + (targetPackage to entry)
+        _latestPin.value = entry
+        return digitsOnly
+    }
+
     fun updateFromRawText(raw: String, source: String): String? {
         val digitsOnly = raw.filter { it.isDigit() }
         if (digitsOnly.length !in 6..8) return null
@@ -27,6 +50,15 @@ class CapturedOtpHolder @Inject constructor() {
             source = source
         )
         return digitsOnly
+    }
+
+    fun getValidPinForPackage(targetPackage: String, maxAgeMs: Long = 45_000L): String? {
+        val now = System.currentTimeMillis()
+        val specific = _pinsByPackage.value[targetPackage]
+        if (specific != null && now - specific.capturedAtMs <= maxAgeMs) {
+            return specific.pin
+        }
+        return null
     }
 
     fun getValidPin(maxAgeMs: Long = 45_000L): String? {
@@ -40,5 +72,6 @@ class CapturedOtpHolder @Inject constructor() {
 
     fun clear() {
         _latestPin.value = null
+        _pinsByPackage.value = emptyMap()
     }
 }

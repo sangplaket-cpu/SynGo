@@ -21,6 +21,7 @@ import javax.inject.Inject
 data class BindingUiState(
     val isLoading: Boolean = true,
     val searchQuery: String = "",
+    val authLabelFilter: String = "",
     val apps: List<InstalledAppInfo> = emptyList(),
     val existingBindings: List<AppBinding> = emptyList(),
     val selectedMode: InputMode = InputMode.BOTH,
@@ -34,6 +35,7 @@ class AppBindingViewModel @Inject constructor(
 
     private val accountIdFlow = MutableStateFlow("")
     private val queryFlow = MutableStateFlow("")
+    private val authFilterFlow = MutableStateFlow("")
     private val installedAppsFlow = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     private val isLoadingFlow = MutableStateFlow(true)
     private val selectedModeFlow = MutableStateFlow(InputMode.BOTH)
@@ -42,10 +44,19 @@ class AppBindingViewModel @Inject constructor(
     val uiState: StateFlow<BindingUiState> = combine(
         isLoadingFlow,
         queryFlow,
+        authFilterFlow,
         installedAppsFlow,
         selectedModeFlow,
         autoSubmitFlow
-    ) { loading, query, apps, mode, autoSubmit ->
+    ) { values ->
+        val loading = values[0] as Boolean
+        val query = values[1] as String
+        val authFilter = values[2] as String
+        @Suppress("UNCHECKED_CAST")
+        val apps = values[3] as List<InstalledAppInfo>
+        val mode = values[4] as InputMode
+        val autoSubmit = values[5] as Boolean
+
         val filtered = if (query.isBlank()) {
             apps
         } else {
@@ -57,6 +68,7 @@ class AppBindingViewModel @Inject constructor(
         BindingUiState(
             isLoading = loading,
             searchQuery = query,
+            authLabelFilter = authFilter,
             apps = filtered,
             selectedMode = mode,
             autoSubmit = autoSubmit
@@ -81,6 +93,10 @@ class AppBindingViewModel @Inject constructor(
         queryFlow.value = q
     }
 
+    fun onAuthFilterChange(filter: String) {
+        authFilterFlow.value = filter
+    }
+
     fun onModeChange(mode: InputMode) {
         selectedModeFlow.value = mode
     }
@@ -93,12 +109,14 @@ class AppBindingViewModel @Inject constructor(
         val accId = accountIdFlow.value
         if (accId.isBlank()) return
         viewModelScope.launch {
+            val resolvedFilter = authFilterFlow.value.trim().ifBlank { app.label }
             bindingRepository.upsertBinding(
                 AppBinding(
                     id = UUID.randomUUID().toString(),
                     accountId = accId,
                     targetPackageName = app.packageName,
                     targetAppLabel = app.label,
+                    authLabelFilter = resolvedFilter,
                     inputMode = selectedModeFlow.value,
                     autoSubmit = autoSubmitFlow.value,
                     isEnabled = true

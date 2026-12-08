@@ -107,6 +107,17 @@ fun AppBindingScreen(
                 }
 
                 OutlinedTextField(
+                    value = state.authLabelFilter,
+                    onValueChange = viewModel::onAuthFilterChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.auth_filter_label)) },
+                    placeholder = { Text(stringResource(R.string.auth_filter_hint)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium
+                )
+                Spacer(Modifier.height(8.dp))
+
+                OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = viewModel::onQueryChange,
                     modifier = Modifier.fillMaxWidth(),

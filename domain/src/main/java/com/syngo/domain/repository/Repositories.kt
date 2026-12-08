@@ -18,6 +18,7 @@ interface TotpRepository {
 
 interface BindingRepository {
     fun observeBindingsForAccount(accountId: String): Flow<List<AppBinding>>
+    fun observeAllEnabledBindings(): Flow<List<AppBinding>>
     fun observeAllActivePackageNames(): Flow<Set<String>>
     suspend fun getActiveBindingsForPackage(packageName: String): List<AppBinding>
     suspend fun upsertBinding(binding: AppBinding)

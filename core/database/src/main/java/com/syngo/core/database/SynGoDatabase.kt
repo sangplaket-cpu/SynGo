@@ -22,7 +22,7 @@ import javax.inject.Singleton
 
 @Database(
     entities = [TotpAccountEntity::class, AppBindingEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class SynGoDatabase : RoomDatabase() {
@@ -76,6 +76,7 @@ object DatabaseModule {
             "syngo_vault.db"
         )
             .openHelperFactory(factory)
+            .fallbackToDestructiveMigration()
             .build()
     }
 

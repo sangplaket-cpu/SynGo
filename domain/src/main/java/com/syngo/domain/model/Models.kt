@@ -35,6 +35,7 @@ data class AppBinding(
     val accountId: String,
     val targetPackageName: String,
     val targetAppLabel: String,
+    val authLabelFilter: String = "",
     val inputMode: InputMode = InputMode.BOTH,
     val autoSubmit: Boolean = false,
     val fieldHintRegex: String? = null,

@@ -66,7 +66,8 @@ class SynGoAutofillService : AutofillService() {
             val responseBuilder = FillResponse.Builder()
             var addedDatasets = 0
 
-            val capturedPin = capturedOtpHolder.getValidPin()
+            val capturedPin = capturedOtpHolder.getValidPinForPackage(targetPackage)
+                ?: capturedOtpHolder.getValidPin()
             if (capturedPin != null) {
                 val presentation = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply {
                     setTextViewText(android.R.id.text1, "SynGO Paste: $capturedPin")

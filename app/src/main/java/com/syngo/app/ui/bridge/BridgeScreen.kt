@@ -207,6 +207,23 @@ fun BridgeScreen(
                 }
             }
 
+            if (state.screenReadBlocked) {
+                item {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = stringResource(R.string.flag_secure_warning),
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+
             item {
                 Text(
                     text = stringResource(R.string.target_apps_section),
@@ -238,6 +255,7 @@ fun BridgeScreen(
                 }
             } else {
                 items(state.bindings, key = { it.id }) { binding ->
+                    val matchedPin = state.pinsByPackage[binding.targetPackageName]
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
@@ -253,9 +271,26 @@ fun BridgeScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(binding.targetAppLabel, fontWeight = FontWeight.Medium)
                                 Text(
+                                    text = stringResource(
+                                        R.string.auth_filter_badge,
+                                        binding.authLabelFilter.ifBlank { binding.targetAppLabel }
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
                                     text = binding.targetPackageName,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (matchedPin != null) {
+                                Text(
+                                    text = matchedPin.pin,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 4.dp)
                                 )
                             }
                             IconButton(onClick = { viewModel.deleteBinding(binding.id) }) {

@@ -1,13 +1,13 @@
 package com.syngo.app.service
 
 import android.accessibilityservice.AccessibilityService
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.syngo.domain.model.AppBinding
 import com.syngo.domain.model.InputMode
 import com.syngo.domain.repository.BindingRepository
 import com.syngo.domain.repository.TotpRepository
@@ -30,6 +30,9 @@ class SynGoAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile
+    private var activeRules: List<AppBinding> = emptyList()
+
+    @Volatile
     private var activePackages: Set<String> = emptySet()
 
     private var clipboardManager: ClipboardManager? = null
@@ -41,10 +44,9 @@ class SynGoAccessibilityService : AccessibilityService() {
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         val clip = clipboardManager?.primaryClip ?: return@OnPrimaryClipChangedListener
         if (clip.itemCount > 0) {
-            val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
-            val trimmed = text.trim()
-            if (OTP_REGEX.matches(trimmed)) {
-                capturedOtpHolder.updateFromRawText(trimmed, "Clipboard")
+            val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty().trim()
+            if (OTP_REGEX.matches(text)) {
+                capturedOtpHolder.updateFromRawText(text, "Clipboard")
             }
         }
     }
@@ -55,8 +57,9 @@ class SynGoAccessibilityService : AccessibilityService() {
         clipboardManager?.addPrimaryClipChangedListener(clipListener)
 
         serviceScope.launch {
-            bindingRepository.observeAllActivePackageNames().collectLatest { pkgs ->
-                activePackages = pkgs
+            bindingRepository.observeAllEnabledBindings().collectLatest { rules ->
+                activeRules = rules
+                activePackages = rules.map { it.targetPackageName }.toSet()
             }
         }
     }
@@ -68,21 +71,44 @@ class SynGoAccessibilityService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastEventProcessedAtMs < DEBOUNCE_MS) return
 
-        // Mode 1: User is inside Google Authenticator -> read & capture PIN
+        // Mode 1: Inside Google Authenticator -> extract (label, pin) pairs and filter by allowed rules
         if (pkg == GOOGLE_AUTH_PACKAGE) {
             lastEventProcessedAtMs = now
-            val root = rootInActiveWindow ?: return
-            val foundPin = findOtpTextInWindow(root)
-            if (foundPin != null) {
-                val captured = capturedOtpHolder.updateFromRawText(foundPin, "Google Authenticator")
-                if (captured != null) {
-                    copyToClipboardSilently(captured)
+            val root = rootInActiveWindow
+            if (root == null) {
+                capturedOtpHolder.setScreenReadBlocked(true)
+                return
+            }
+
+            val pairs = extractLabelPinPairs(root)
+            if (pairs.isEmpty()) {
+                val anyText = hasAnyReadableText(root)
+                capturedOtpHolder.setScreenReadBlocked(!anyText)
+                return
+            }
+
+            capturedOtpHolder.setScreenReadBlocked(false)
+            val rules = activeRules
+            if (rules.isEmpty()) return
+
+            for ((label, pin) in pairs) {
+                for (rule in rules) {
+                    val filter = rule.authLabelFilter.trim()
+                    val allowed = filter == "*" ||
+                        (filter.isNotEmpty() && label.contains(filter, ignoreCase = true))
+                    if (allowed) {
+                        capturedOtpHolder.updatePinForPackage(
+                            targetPackage = rule.targetPackageName,
+                            rawPin = pin,
+                            sourceLabel = label.ifBlank { "Google Authenticator" }
+                        )
+                    }
                 }
             }
             return
         }
 
-        // Mode 2: User is inside a bound target app -> auto-paste captured PIN (or local TOTP fallback)
+        // Mode 2: Inside a bound target app -> auto-paste the PIN matched for this specific package
         if (!activePackages.contains(pkg)) return
         lastEventProcessedAtMs = now
 
@@ -93,8 +119,12 @@ class SynGoAccessibilityService : AccessibilityService() {
                 .filter { it.inputMode == InputMode.ACCESSIBILITY || it.inputMode == InputMode.BOTH }
             val binding = bindings.firstOrNull() ?: return@launch
 
-            val code = capturedOtpHolder.getValidPin()
+            val allowWildcardClipboard = binding.authLabelFilter.trim() == "*" ||
+                binding.authLabelFilter.isBlank()
+
+            val code = capturedOtpHolder.getValidPinForPackage(pkg)
                 ?: totpRepository.generateCodeForAccount(binding.accountId)
+                ?: (if (allowWildcardClipboard) capturedOtpHolder.getValidPin() else null)
                 ?: return@launch
 
             if (pkg == lastFilledPackage && code == lastFilledCode &&
@@ -131,28 +161,51 @@ class SynGoAccessibilityService : AccessibilityService() {
         serviceScope.cancel()
     }
 
-    private fun findOtpTextInWindow(node: AccessibilityNodeInfo?): String? {
-        if (node == null) return null
-        val text = node.text?.toString()?.trim()
-        if (!text.isNullOrEmpty() && OTP_REGEX.matches(text)) {
-            return text
-        }
-        val desc = node.contentDescription?.toString()?.trim()
-        if (!desc.isNullOrEmpty() && OTP_REGEX.matches(desc)) {
-            return desc
-        }
+    private fun hasAnyReadableText(node: AccessibilityNodeInfo?): Boolean {
+        if (node == null) return false
+        if (!node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank()) return true
         for (i in 0 until node.childCount) {
-            val found = findOtpTextInWindow(node.getChild(i))
-            if (found != null) return found
+            if (hasAnyReadableText(node.getChild(i))) return true
         }
-        return null
+        return false
     }
 
-    private fun copyToClipboardSilently(pin: String) {
-        val current = clipboardManager?.primaryClip?.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)?.coerceToText(this)?.toString()?.filter { it.isDigit() }
-        if (current != pin) {
-            clipboardManager?.setPrimaryClip(ClipData.newPlainText("SynGO PIN", pin))
+    private fun extractLabelPinPairs(root: AccessibilityNodeInfo): List<Pair<String, String>> {
+        val tokens = mutableListOf<String>()
+        collectVisibleTexts(root, tokens)
+        if (tokens.isEmpty()) return emptyList()
+
+        val pairs = mutableListOf<Pair<String, String>>()
+        val recentLabels = ArrayDeque<String>()
+
+        for (token in tokens) {
+            if (OTP_REGEX.matches(token)) {
+                val combinedLabel = recentLabels.joinToString(" ").trim()
+                pairs.add(combinedLabel to token)
+                recentLabels.clear()
+            } else {
+                if (recentLabels.size >= 3) {
+                    recentLabels.removeFirst()
+                }
+                recentLabels.addLast(token)
+            }
+        }
+        return pairs
+    }
+
+    private fun collectVisibleTexts(node: AccessibilityNodeInfo?, out: MutableList<String>) {
+        if (node == null) return
+        val text = node.text?.toString()?.trim()
+        if (!text.isNullOrEmpty()) {
+            out.add(text)
+        } else {
+            val desc = node.contentDescription?.toString()?.trim()
+            if (!desc.isNullOrEmpty()) {
+                out.add(desc)
+            }
+        }
+        for (i in 0 until node.childCount) {
+            collectVisibleTexts(node.getChild(i), out)
         }
     }
 
@@ -176,7 +229,6 @@ class SynGoAccessibilityService : AccessibilityService() {
     ): Boolean {
         val regex = hintRegex?.takeIf { it.isNotBlank() }?.let { runCatching { Regex(it, RegexOption.IGNORE_CASE) }.getOrNull() }
 
-        // Case 1: Split-box OTP (e.g., 6 separate 1-char EditText boxes)
         val singleCharBoxes = nodes.filter { it.maxTextLength == 1 }
         if (singleCharBoxes.size == code.length) {
             var allOk = true
@@ -191,7 +243,6 @@ class SynGoAccessibilityService : AccessibilityService() {
             return allOk
         }
 
-        // Case 2: Single OTP EditText
         val targetNode = nodes.firstOrNull { node ->
             if (regex != null) {
                 val meta = "${node.hintText ?: ""} ${node.viewIdResourceName ?: ""} ${node.contentDescription ?: ""}"

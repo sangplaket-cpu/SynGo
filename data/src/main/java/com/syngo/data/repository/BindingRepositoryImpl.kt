@@ -24,6 +24,9 @@ class BindingRepositoryImpl @Inject constructor(
     override fun observeBindingsForAccount(accountId: String): Flow<List<AppBinding>> =
         bindingDao.observeBindingsForAccount(accountId).map { list -> list.map { it.toDomain() } }
 
+    override fun observeAllEnabledBindings(): Flow<List<AppBinding>> =
+        bindingDao.observeAllEnabledBindings().map { list -> list.map { it.toDomain() } }
+
     override fun observeAllActivePackageNames(): Flow<Set<String>> =
         bindingDao.observeAllActivePackageNames().map { it.toSet() }
 

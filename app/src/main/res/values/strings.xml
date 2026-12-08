@@ -39,6 +39,10 @@
     <string name="secret_label">Base32 Secret Key</string>
     <string name="save_account">Save Account</string>
 
+    <string name="auth_filter_label">Google Auth Account Keyword (only allowed PINs)</string>
+    <string name="auth_filter_hint">e.g. Binance, BCA, or * for any</string>
+    <string name="auth_filter_badge">Reads: %s</string>
+    <string name="flag_secure_warning">Google Authenticator is blocking screen reading (FLAG_SECURE). Tap the PIN once in Google Authenticator to copy, or import that account in the Vault tab for 0-tap auto-paste.</string>
     <string name="binding_title">Target App Binding</string>
     <string name="search_apps_hint">Search installed apps</string>
     <string name="auto_submit_label">Auto-submit after filling</string>

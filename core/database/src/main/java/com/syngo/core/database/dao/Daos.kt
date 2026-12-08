@@ -44,6 +44,9 @@ interface AppBindingDao {
     @Query("SELECT * FROM app_bindings WHERE account_id = :accountId ORDER BY target_app_label ASC")
     fun observeBindingsForAccount(accountId: String): Flow<List<AppBindingEntity>>
 
+    @Query("SELECT * FROM app_bindings WHERE is_enabled = 1 ORDER BY target_app_label ASC")
+    fun observeAllEnabledBindings(): Flow<List<AppBindingEntity>>
+
     @Query("SELECT DISTINCT target_package_name FROM app_bindings WHERE is_enabled = 1")
     fun observeAllActivePackageNames(): Flow<List<String>>
 

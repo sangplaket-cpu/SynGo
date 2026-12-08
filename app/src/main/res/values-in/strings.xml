@@ -39,6 +39,10 @@
     <string name="secret_label">Secret Key Base32</string>
     <string name="save_account">Simpan Akun</string>
 
+    <string name="auth_filter_label">Kata Kunci Akun Google Auth (hanya PIN yang diizinkan)</string>
+    <string name="auth_filter_hint">Contoh: Binance, BCA, atau * untuk semua</string>
+    <string name="auth_filter_badge">Baca akun: %s</string>
+    <string name="flag_secure_warning">Google Authenticator memblokir pembacaan layar otomatis (FLAG_SECURE). Ketuk PIN 1x di Google Authenticator untuk menyalin, atau impor akun tersebut di tab Vault agar 100% otomatis tanpa ketuk.</string>
     <string name="binding_title">Ikat Aplikasi Tujuan</string>
     <string name="search_apps_hint">Cari aplikasi terpasang</string>
     <string name="auto_submit_label">Kirim otomatis setelah mengisi</string>
