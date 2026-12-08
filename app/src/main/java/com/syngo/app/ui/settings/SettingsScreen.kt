@@ -14,15 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -52,39 +49,15 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var autofillActive by remember { mutableStateOf(viewModel.isAutofillEnabled()) }
-    var accessibilityActive by remember { mutableStateOf(viewModel.isAccessibilityEnabled()) }
-    var showAccessibilityDisclosure by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 autofillActive = viewModel.isAutofillEnabled()
-                accessibilityActive = viewModel.isAccessibilityEnabled()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    if (showAccessibilityDisclosure) {
-        AlertDialog(
-            onDismissRequest = { showAccessibilityDisclosure = false },
-            title = { Text(stringResource(R.string.disclosure_title)) },
-            text = { Text(stringResource(R.string.disclosure_body)) },
-            confirmButton = {
-                Button(onClick = {
-                    showAccessibilityDisclosure = false
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }) {
-                    Text(stringResource(R.string.disclosure_agree))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAccessibilityDisclosure = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
-        )
     }
 
     Column(
@@ -115,12 +88,6 @@ fun SettingsScreen(
                 }
                 context.startActivity(intent)
             }
-        )
-
-        ServiceStatusCard(
-            title = stringResource(R.string.accessibility_title),
-            isActive = accessibilityActive,
-            onConfigure = { showAccessibilityDisclosure = true }
         )
 
         Text(
