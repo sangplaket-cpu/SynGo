@@ -14,8 +14,9 @@ android {
         applicationId = "com.syngo.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = ciRunNumber
+        versionName = "1.0.$ciRunNumber"
     }
 
     signingConfigs {

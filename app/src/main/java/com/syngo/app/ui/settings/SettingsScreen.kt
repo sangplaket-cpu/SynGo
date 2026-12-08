@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.syngo.app.BuildConfig
 import com.syngo.app.R
 import com.syngo.domain.model.ThemeMode
 
@@ -45,10 +48,12 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var autofillActive by remember { mutableStateOf(viewModel.isAutofillEnabled()) }
+    var showLegalDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -58,6 +63,19 @@ fun SettingsScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (showLegalDialog) {
+        AlertDialog(
+            onDismissRequest = { showLegalDialog = false },
+            title = { Text(stringResource(R.string.view_legal_terms)) },
+            text = { Text(stringResource(R.string.legal_terms_body)) },
+            confirmButton = {
+                Button(onClick = { showLegalDialog = false }) {
+                    Text(stringResource(R.string.ok_button))
+                }
+            }
+        )
     }
 
     Column(
@@ -144,6 +162,104 @@ fun SettingsScreen(
                 onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
                 label = { Text(stringResource(R.string.theme_dark)) }
             )
+        }
+
+        Text(
+            text = stringResource(R.string.update_section),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.current_version, BuildConfig.VERSION_NAME),
+                    fontWeight = FontWeight.Medium
+                )
+                when (val u = updateState) {
+                    UpdateUiState.Idle -> {
+                        OutlinedButton(onClick = viewModel::checkForUpdate) {
+                            Text(stringResource(R.string.check_update))
+                        }
+                    }
+                    UpdateUiState.Checking -> {
+                        Text(
+                            stringResource(R.string.checking_update),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    UpdateUiState.UpToDate -> {
+                        Text(
+                            stringResource(R.string.up_to_date),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        OutlinedButton(onClick = viewModel::checkForUpdate) {
+                            Text(stringResource(R.string.check_update))
+                        }
+                    }
+                    is UpdateUiState.Available -> {
+                        Text(
+                            text = stringResource(R.string.update_available, u.info.latestVersion),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Button(onClick = { viewModel.downloadAndInstall(u.info.downloadUrl) }) {
+                            Text(stringResource(R.string.install_update))
+                        }
+                    }
+                    UpdateUiState.Downloading -> {
+                        Text(
+                            stringResource(R.string.downloading_update),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    is UpdateUiState.Error -> {
+                        Text(
+                            text = u.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        OutlinedButton(onClick = viewModel::checkForUpdate) {
+                            Text(stringResource(R.string.check_update))
+                        }
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = stringResource(R.string.legal_section),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.copyright_notice),
+                    fontWeight = FontWeight.Medium
+                )
+                OutlinedButton(onClick = { showLegalDialog = true }) {
+                    Text(stringResource(R.string.view_legal_terms))
+                }
+            }
         }
     }
 }

@@ -7,6 +7,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -45,10 +48,6 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Generate Release Keystore
-        run: |
-          keytool -genkeypair -v -keystore app/syngo-release.jks -storepass syngo123456 -keypass syngo123456 -alias syngo -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SynGO, OU=Mobile, O=SynGO, L=Jakarta, S=ID, C=ID"
-
       - name: Build Release APK (Minified & Signed)
         run: gradle assembleRelease --no-daemon --stacktrace
 
@@ -63,3 +62,12 @@ jobs:
           name: SynGO-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: SynGO v1.0.${{ github.run_number }}
+          body: Automatic release build for SynGO (signed with consistent keystore for direct in-app update).
+          files: app/build/outputs/apk/release/app-release.apk

@@ -113,6 +113,11 @@ class AppBindingViewModel @Inject constructor(
             pkg.contains("firefox")
     }
 
+    fun isBankingPackage(packageName: String): Boolean {
+        val pkg = packageName.lowercase()
+        return BANKING_KEYWORDS.any { pkg.contains(it) }
+    }
+
     fun bindToApp(
         app: InstalledAppInfo,
         targetUrlFilter: String? = null,
@@ -155,6 +160,13 @@ class AppBindingViewModel @Inject constructor(
             "com.vivaldi.browser",
             "com.duckduckgo.mobile.android",
             "com.kiwibrowser.browser"
+        )
+
+        val BANKING_KEYWORDS = listOf(
+            "bank", "mbanking", "mobilebanking", "bca", "bri", "mandiri",
+            "bni", "cimb", "danamon", "permata", "jenius", "jago",
+            "seabank", "livin", "brimo", "mybca", "bsi", "ovo",
+            "dana", "gopay", "linkaja", "shopeepay", "kredivo", "akulaku"
         )
     }
 }

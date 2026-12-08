@@ -1,8 +1,6 @@
 package com.syngo.app.service
 
 import android.accessibilityservice.AccessibilityService
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -53,7 +51,6 @@ class SynGoAccessibilityService : AccessibilityService() {
     @Volatile
     private var pendingFetch: PendingFetch? = null
 
-    private var clipboardManager: ClipboardManager? = null
     private var lastFilledPackage: String? = null
     private var lastFilledCode: String? = null
     private var lastFilledAtMs: Long = 0L
@@ -62,27 +59,33 @@ class SynGoAccessibilityService : AccessibilityService() {
     private var retryWindowStartMs: Long = 0L
     private var retryCountInWindow: Int = 0
 
-    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
-        val clip = clipboardManager?.primaryClip ?: return@OnPrimaryClipChangedListener
-        if (clip.itemCount > 0) {
-            val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty().trim()
-            if (OTP_REGEX.matches(text)) {
-                capturedOtpHolder.updateFromRawText(text, "Clipboard")
-            }
-        }
-    }
-
     override fun onServiceConnected() {
         super.onServiceConnected()
-        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboardManager?.addPrimaryClipChangedListener(clipListener)
+        updateServicePackageFilter(includeGoogleAuth = false)
 
         serviceScope.launch {
             bindingRepository.observeAllEnabledBindings().collectLatest { rules ->
                 activeRules = rules
                 activePackages = rules.map { it.targetPackageName }.toSet()
+                updateServicePackageFilter(includeGoogleAuth = pendingFetch != null)
             }
         }
+    }
+
+    private fun updateServicePackageFilter(includeGoogleAuth: Boolean) {
+        val info = serviceInfo ?: return
+        val targets = if (includeGoogleAuth) {
+            activePackages + GOOGLE_AUTH_PACKAGE
+        } else {
+            activePackages
+        }
+        // If no target apps are configured, bind to a non-existent sentinel so OS never wakes this service
+        info.packageNames = if (targets.isEmpty()) {
+            arrayOf(INACTIVE_SENTINEL_PKG)
+        } else {
+            targets.toTypedArray()
+        }
+        serviceInfo = info
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -92,16 +95,20 @@ class SynGoAccessibilityService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastEventProcessedAtMs < DEBOUNCE_MS) return
 
-        // Expire stale pending fetch after 6 seconds
+        // Expire stale pending fetch after 6 seconds and stop listening to Google Authenticator
         pendingFetch?.let { pf ->
             if (now - pf.startedAtMs > FETCH_TIMEOUT_MS) {
                 pendingFetch = null
+                updateServicePackageFilter(includeGoogleAuth = false)
             }
         }
 
-        // Mode 1: Inside Google Authenticator -> capture ONLY allowed PINs & return if auto-fetching
+        // Mode 1: Inside Google Authenticator ONLY when SynGO itself triggered an on-demand fetch
         if (pkg == GOOGLE_AUTH_PACKAGE) {
+            val pf = pendingFetch ?: return
+            if (pf.phase != FetchPhase.FETCHING_FROM_AUTH) return
             lastEventProcessedAtMs = now
+
             val root = rootInActiveWindow
             if (root == null) {
                 capturedOtpHolder.setScreenReadBlocked(true)
@@ -117,10 +124,7 @@ class SynGoAccessibilityService : AccessibilityService() {
 
             capturedOtpHolder.setScreenReadBlocked(false)
             val rules = activeRules
-            if (rules.isEmpty()) return
-
             var capturedForPending = false
-            val pf = pendingFetch
 
             for ((label, pin) in pairs) {
                 for (rule in rules) {
@@ -134,15 +138,17 @@ class SynGoAccessibilityService : AccessibilityService() {
                             rawPin = pin,
                             sourceLabel = label.ifBlank { "Google Authenticator" }
                         )
-                        if (pf != null && pf.phase == FetchPhase.FETCHING_FROM_AUTH && pf.ruleId == rule.id) {
+                        if (pf.ruleId == rule.id) {
                             capturedForPending = true
                         }
                     }
                 }
             }
 
-            if (capturedForPending && pf != null) {
+            if (capturedForPending) {
                 pf.phase = FetchPhase.RETURNING_TO_TARGET
+                updateServicePackageFilter(includeGoogleAuth = false)
+                // Close Google Authenticator (opened by SynGO) and return immediately to target app
                 performGlobalAction(GLOBAL_ACTION_BACK)
             }
             return
@@ -185,12 +191,11 @@ class SynGoAccessibilityService : AccessibilityService() {
             )
             if (targetNodes.isEmpty()) return@launch
 
-            // Clear pending fetch once we are back on target
             if (pendingFetch?.targetPackage == pkg) {
                 pendingFetch = null
+                updateServicePackageFilter(includeGoogleAuth = false)
             }
 
-            // Check if the target app rejected the previous PIN
             val invalidErrorShown = hasInvalidOtpError(root)
             if (invalidErrorShown && pkg == lastFilledPackage) {
                 val elapsedSinceFill = SystemClock.elapsedRealtime() - lastFilledAtMs
@@ -209,14 +214,9 @@ class SynGoAccessibilityService : AccessibilityService() {
                 }
             }
 
-            val allowWildcardClipboard = matchedBinding.authLabelFilter.trim() == "*" ||
-                matchedBinding.authLabelFilter.isBlank()
-
             val code = capturedOtpHolder.getValidPinForRule(matchedBinding.id, pkg, PIN_FRESH_MS)
                 ?: totpRepository.generateCodeForAccount(matchedBinding.accountId)
-                ?: (if (allowWildcardClipboard) capturedOtpHolder.getValidPin(PIN_FRESH_MS) else null)
 
-            // If no fresh PIN is cached yet, fetch on-demand from Google Authenticator right now
             if (code == null) {
                 triggerOnDemandAuthFetch(matchedBinding)
                 return@launch
@@ -248,7 +248,12 @@ class SynGoAccessibilityService : AccessibilityService() {
         if (pendingFetch != null) return
 
         val launchIntent = packageManager.getLaunchIntentForPackage(GOOGLE_AUTH_PACKAGE) ?: return
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        launchIntent.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                Intent.FLAG_ACTIVITY_NO_HISTORY or
+                Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+        )
 
         lastFetchAttemptAtMs = now
         pendingFetch = PendingFetch(
@@ -258,6 +263,7 @@ class SynGoAccessibilityService : AccessibilityService() {
             startedAtMs = now,
             phase = FetchPhase.FETCHING_FROM_AUTH
         )
+        updateServicePackageFilter(includeGoogleAuth = true)
         startActivity(launchIntent)
     }
 
@@ -267,7 +273,6 @@ class SynGoAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        clipboardManager?.removePrimaryClipChangedListener(clipListener)
         serviceScope.cancel()
     }
 
@@ -473,6 +478,7 @@ class SynGoAccessibilityService : AccessibilityService() {
 
     private companion object {
         const val GOOGLE_AUTH_PACKAGE = "com.google.android.apps.authenticator2"
+        const val INACTIVE_SENTINEL_PKG = "com.syngo.app.inactive"
         val OTP_REGEX = Regex("""^\d{3}\s?\d{3}$|^\d{6,8}$""")
         val OTP_CONTEXT_KEYWORDS = listOf(
             "otp", "2fa", "two-factor", "two step", "authenticator",

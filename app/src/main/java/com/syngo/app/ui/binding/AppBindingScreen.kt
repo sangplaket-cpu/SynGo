@@ -64,6 +64,20 @@ fun AppBindingScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var pendingBrowserApp by remember { mutableStateOf<InstalledAppInfo?>(null) }
     var browserUrlInput by remember { mutableStateOf("") }
+    var showBankingBlockedDialog by remember { mutableStateOf(false) }
+
+    if (showBankingBlockedDialog) {
+        AlertDialog(
+            onDismissRequest = { showBankingBlockedDialog = false },
+            title = { Text(stringResource(R.string.banking_blocked_title)) },
+            text = { Text(stringResource(R.string.banking_blocked_body)) },
+            confirmButton = {
+                Button(onClick = { showBankingBlockedDialog = false }) {
+                    Text(stringResource(R.string.ok_button))
+                }
+            }
+        )
+    }
 
     pendingBrowserApp?.let { browserApp ->
         val urlValid = browserUrlInput.trim().contains(".") && browserUrlInput.trim().length >= 4
@@ -195,7 +209,9 @@ fun AppBindingScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    if (viewModel.isBrowserPackage(app.packageName)) {
+                                    if (viewModel.isBankingPackage(app.packageName)) {
+                                        showBankingBlockedDialog = true
+                                    } else if (viewModel.isBrowserPackage(app.packageName)) {
                                         browserUrlInput = ""
                                         pendingBrowserApp = app
                                     } else {
