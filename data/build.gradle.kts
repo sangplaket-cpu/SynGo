@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.syngo.data"
-    compileSdk = 35
+    compileSdk = 34
 
     defaultConfig {
         minSdk = 26
