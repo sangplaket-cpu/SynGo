@@ -28,6 +28,7 @@ class SynGoAutofillService : AutofillService() {
 
     @Inject lateinit var bindingRepository: BindingRepository
     @Inject lateinit var totpRepository: TotpRepository
+    @Inject lateinit var capturedOtpHolder: CapturedOtpHolder
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -62,13 +63,25 @@ class SynGoAutofillService : AutofillService() {
             val bindings = bindingRepository.getActiveBindingsForPackage(targetPackage)
                 .filter { it.inputMode == InputMode.AUTOFILL || it.inputMode == InputMode.BOTH }
 
-            if (bindings.isEmpty()) {
-                callback.onSuccess(null)
-                return@launch
-            }
-
             val responseBuilder = FillResponse.Builder()
             var addedDatasets = 0
+
+            val capturedPin = capturedOtpHolder.getValidPin()
+            if (capturedPin != null) {
+                val presentation = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply {
+                    setTextViewText(android.R.id.text1, "SynGO Paste: $capturedPin")
+                }
+                val datasetBuilder = Dataset.Builder(presentation)
+                if (otpFieldIds.size == capturedPin.length) {
+                    otpFieldIds.forEachIndexed { idx, id ->
+                        datasetBuilder.setValue(id, AutofillValue.forText(capturedPin[idx].toString()))
+                    }
+                } else {
+                    datasetBuilder.setValue(otpFieldIds.first(), AutofillValue.forText(capturedPin))
+                }
+                responseBuilder.addDataset(datasetBuilder.build())
+                addedDatasets++
+            }
 
             for (binding in bindings) {
                 val code = totpRepository.generateCodeForAccount(binding.accountId) ?: continue

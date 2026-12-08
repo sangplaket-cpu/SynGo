@@ -23,7 +23,7 @@ data class BindingUiState(
     val searchQuery: String = "",
     val apps: List<InstalledAppInfo> = emptyList(),
     val existingBindings: List<AppBinding> = emptyList(),
-    val selectedMode: InputMode = InputMode.AUTOFILL,
+    val selectedMode: InputMode = InputMode.BOTH,
     val autoSubmit: Boolean = false
 )
 
@@ -36,7 +36,7 @@ class AppBindingViewModel @Inject constructor(
     private val queryFlow = MutableStateFlow("")
     private val installedAppsFlow = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
     private val isLoadingFlow = MutableStateFlow(true)
-    private val selectedModeFlow = MutableStateFlow(InputMode.AUTOFILL)
+    private val selectedModeFlow = MutableStateFlow(InputMode.BOTH)
     private val autoSubmitFlow = MutableStateFlow(false)
 
     val uiState: StateFlow<BindingUiState> = combine(

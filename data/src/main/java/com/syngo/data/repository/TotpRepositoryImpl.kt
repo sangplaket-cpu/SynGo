@@ -28,16 +28,42 @@ class TotpRepositoryImpl @Inject constructor(
 
     override fun observeAccountsWithBindings(): Flow<List<TotpAccountWithBindings>> =
         totpDao.observeAccountsWithBindings().map { relations ->
-            relations.map { rel ->
-                TotpAccountWithBindings(
-                    account = rel.account.toDomain(),
-                    bindings = rel.bindings.map { it.toDomain() }
-                )
-            }
+            relations
+                .filter { it.account.id != BRIDGE_ACCOUNT_ID }
+                .map { rel ->
+                    TotpAccountWithBindings(
+                        account = rel.account.toDomain(),
+                        bindings = rel.bindings.map { it.toDomain() }
+                    )
+                }
         }
 
     override suspend fun getAccountCount(): Int = withContext(Dispatchers.IO) {
         totpDao.getAccountCount()
+    }
+
+    override suspend fun ensureBridgeAccount(): String = withContext(Dispatchers.IO) {
+        val existing = totpDao.getAccountById(BRIDGE_ACCOUNT_ID)
+        if (existing == null) {
+            val now = System.currentTimeMillis()
+            totpDao.insertAccounts(
+                listOf(
+                    TotpAccountEntity(
+                        id = BRIDGE_ACCOUNT_ID,
+                        issuer = "Google Authenticator Bridge",
+                        accountName = "Auto-Paste",
+                        encryptedSecret = ByteArray(0),
+                        algorithm = OtpAlgorithm.SHA1.name,
+                        digits = 6,
+                        period = 30,
+                        sortOrder = -1,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+            )
+        }
+        BRIDGE_ACCOUNT_ID
     }
 
     override suspend fun saveImportedSeeds(seeds: List<ParsedOtpSeed>): List<String> =
@@ -72,8 +98,10 @@ class TotpRepositoryImpl @Inject constructor(
         accountId: String,
         timestampMillis: Long
     ): String? = withContext(Dispatchers.Default) {
+        if (accountId == BRIDGE_ACCOUNT_ID) return@withContext null
         val entity = withContext(Dispatchers.IO) { totpDao.getAccountById(accountId) }
             ?: return@withContext null
+        if (entity.encryptedSecret.isEmpty()) return@withContext null
         val secretBytes = keystoreCipher.decrypt(entity.encryptedSecret)
         try {
             TotpEngine.generateCode(
@@ -87,6 +115,10 @@ class TotpRepositoryImpl @Inject constructor(
         } finally {
             secretBytes.fill(0)
         }
+    }
+
+    private companion object {
+        const val BRIDGE_ACCOUNT_ID = "syngo_bridge_default"
     }
 }
 

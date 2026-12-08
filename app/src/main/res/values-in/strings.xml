@@ -5,8 +5,19 @@
     <string name="accessibility_service_label">SynGO Input Langsung OTP</string>
     <string name="accessibility_service_description">Mendeteksi kolom input OTP hanya pada aplikasi yang Anda pilih di SynGO agar PIN TOTP dapat diisi otomatis. SynGO berjalan 100% offline dan tidak membaca layar aplikasi lain.</string>
 
+    <string name="nav_bridge">Auto-Paste</string>
     <string name="nav_vault">Vault</string>
     <string name="nav_settings">Pengaturan</string>
+    <string name="bridge_title">Auto-Paste Google Auth</string>
+    <string name="bridge_subtitle">Buka Google Authenticator (atau ketuk PIN 1x untuk menyalin jika layar diproteksi), lalu kembali ke aplikasi tujuan agar PIN otomatis ditempel.</string>
+    <string name="last_captured_pin">PIN Terakhir Ditangkap</string>
+    <string name="clear_pin">Hapus</string>
+    <string name="captured_from">Ditangkap dari %s</string>
+    <string name="waiting_google_auth">Menunggu PIN dari Google Authenticator…</string>
+    <string name="target_apps_section">Aplikasi Tujuan Auto-Paste</string>
+    <string name="add_target_app">Tambah Aplikasi Tujuan</string>
+    <string name="no_target_apps_title">Belum ada aplikasi tujuan</string>
+    <string name="no_target_apps_subtitle">Ketuk tombol + untuk memilih aplikasi tujuan yang akan menerima auto-paste PIN secara otomatis.</string>
     <string name="search_accounts_hint">Cari layanan atau akun</string>
     <string name="add_account">Tambah Akun</string>
     <string name="scan_qr_now">Scan QR Google Authenticator</string>

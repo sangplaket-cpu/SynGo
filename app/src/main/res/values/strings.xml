@@ -5,8 +5,19 @@
     <string name="accessibility_service_label">SynGO Direct OTP Input</string>
     <string name="accessibility_service_description">Detects OTP input fields only in apps you explicitly bind in SynGO so your TOTP PIN can be filled automatically. SynGO works 100% offline and never reads other apps.</string>
 
+    <string name="nav_bridge">Auto-Paste</string>
     <string name="nav_vault">Vault</string>
     <string name="nav_settings">Settings</string>
+    <string name="bridge_title">Google Auth Auto-Paste</string>
+    <string name="bridge_subtitle">Open Google Authenticator (or tap its PIN once to copy), then return to your target app for automatic paste.</string>
+    <string name="last_captured_pin">Last Captured PIN</string>
+    <string name="clear_pin">Clear</string>
+    <string name="captured_from">Captured from %s</string>
+    <string name="waiting_google_auth">Waiting for PIN from Google Authenticator…</string>
+    <string name="target_apps_section">Target Apps (Auto-Paste)</string>
+    <string name="add_target_app">Add Target App</string>
+    <string name="no_target_apps_title">No target apps selected</string>
+    <string name="no_target_apps_subtitle">Tap + to pick the app where SynGO should automatically paste your Google Authenticator PIN.</string>
     <string name="search_accounts_hint">Search issuer or account</string>
     <string name="add_account">Add Account</string>
     <string name="scan_qr_now">Scan Google Authenticator QR</string>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentPasteGo
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
@@ -46,6 +47,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.syngo.app.ui.binding.AppBindingScreen
+import com.syngo.app.ui.bridge.BridgeScreen
 import com.syngo.app.ui.scanner.ScannerScreen
 import com.syngo.app.ui.settings.SettingsScreen
 import com.syngo.app.ui.theme.SynGoTheme
@@ -164,6 +166,7 @@ private fun LockGateScreen(onUnlockClick: () -> Unit) {
 }
 
 private object Routes {
+    const val BRIDGE = "bridge"
     const val VAULT = "vault"
     const val SETTINGS = "settings"
     const val SCANNER = "scanner"
@@ -175,17 +178,28 @@ private fun SynGoRootNav() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute == Routes.VAULT || currentRoute == Routes.SETTINGS
+    val showBottomBar = currentRoute == Routes.BRIDGE || currentRoute == Routes.VAULT || currentRoute == Routes.SETTINGS
 
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar {
                     NavigationBarItem(
+                        selected = currentRoute == Routes.BRIDGE,
+                        onClick = {
+                            navController.navigate(Routes.BRIDGE) {
+                                popUpTo(Routes.BRIDGE) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                        icon = { Icon(Icons.Outlined.ContentPasteGo, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_bridge)) }
+                    )
+                    NavigationBarItem(
                         selected = currentRoute == Routes.VAULT,
                         onClick = {
                             navController.navigate(Routes.VAULT) {
-                                popUpTo(Routes.VAULT) { inclusive = true }
+                                popUpTo(Routes.BRIDGE)
                                 launchSingleTop = true
                             }
                         },
@@ -196,7 +210,7 @@ private fun SynGoRootNav() {
                         selected = currentRoute == Routes.SETTINGS,
                         onClick = {
                             navController.navigate(Routes.SETTINGS) {
-                                popUpTo(Routes.VAULT)
+                                popUpTo(Routes.BRIDGE)
                                 launchSingleTop = true
                             }
                         },
@@ -209,9 +223,16 @@ private fun SynGoRootNav() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Routes.VAULT,
+            startDestination = Routes.BRIDGE,
             modifier = Modifier.padding(innerPadding)
         ) {
+            composable(Routes.BRIDGE) {
+                BridgeScreen(
+                    onAddTargetApp = { accountId, label ->
+                        navController.navigate("binding/$accountId/${Uri.encode(label)}")
+                    }
+                )
+            }
             composable(Routes.VAULT) {
                 VaultScreen(
                     onNavigateToScanner = { navController.navigate(Routes.SCANNER) },

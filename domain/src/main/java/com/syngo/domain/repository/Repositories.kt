@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 interface TotpRepository {
     fun observeAccountsWithBindings(): Flow<List<TotpAccountWithBindings>>
     suspend fun getAccountCount(): Int
+    suspend fun ensureBridgeAccount(): String
     suspend fun saveImportedSeeds(seeds: List<ParsedOtpSeed>): List<String>
     suspend fun deleteAccount(accountId: String)
     suspend fun generateCodeForAccount(accountId: String, timestampMillis: Long = System.currentTimeMillis()): String?

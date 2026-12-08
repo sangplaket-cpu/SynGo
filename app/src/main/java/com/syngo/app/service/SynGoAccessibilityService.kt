@@ -1,6 +1,9 @@
 package com.syngo.app.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -22,19 +25,35 @@ class SynGoAccessibilityService : AccessibilityService() {
 
     @Inject lateinit var bindingRepository: BindingRepository
     @Inject lateinit var totpRepository: TotpRepository
+    @Inject lateinit var capturedOtpHolder: CapturedOtpHolder
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile
     private var activePackages: Set<String> = emptySet()
 
+    private var clipboardManager: ClipboardManager? = null
     private var lastFilledPackage: String? = null
     private var lastFilledCode: String? = null
     private var lastFilledAtMs: Long = 0L
     private var lastEventProcessedAtMs: Long = 0L
 
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        val clip = clipboardManager?.primaryClip ?: return@OnPrimaryClipChangedListener
+        if (clip.itemCount > 0) {
+            val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
+            val trimmed = text.trim()
+            if (OTP_REGEX.matches(trimmed)) {
+                capturedOtpHolder.updateFromRawText(trimmed, "Clipboard")
+            }
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
+        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboardManager?.addPrimaryClipChangedListener(clipListener)
+
         serviceScope.launch {
             bindingRepository.observeAllActivePackageNames().collectLatest { pkgs ->
                 activePackages = pkgs
@@ -46,11 +65,25 @@ class SynGoAccessibilityService : AccessibilityService() {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg == packageName) return
 
-        // O(1) package filter (R-ACC-02)
-        if (!activePackages.contains(pkg)) return
-
         val now = SystemClock.elapsedRealtime()
         if (now - lastEventProcessedAtMs < DEBOUNCE_MS) return
+
+        // Mode 1: User is inside Google Authenticator -> read & capture PIN
+        if (pkg == GOOGLE_AUTH_PACKAGE) {
+            lastEventProcessedAtMs = now
+            val root = rootInActiveWindow ?: return
+            val foundPin = findOtpTextInWindow(root)
+            if (foundPin != null) {
+                val captured = capturedOtpHolder.updateFromRawText(foundPin, "Google Authenticator")
+                if (captured != null) {
+                    copyToClipboardSilently(captured)
+                }
+            }
+            return
+        }
+
+        // Mode 2: User is inside a bound target app -> auto-paste captured PIN (or local TOTP fallback)
+        if (!activePackages.contains(pkg)) return
         lastEventProcessedAtMs = now
 
         val root = rootInActiveWindow ?: return
@@ -60,9 +93,10 @@ class SynGoAccessibilityService : AccessibilityService() {
                 .filter { it.inputMode == InputMode.ACCESSIBILITY || it.inputMode == InputMode.BOTH }
             val binding = bindings.firstOrNull() ?: return@launch
 
-            val code = totpRepository.generateCodeForAccount(binding.accountId) ?: return@launch
+            val code = capturedOtpHolder.getValidPin()
+                ?: totpRepository.generateCodeForAccount(binding.accountId)
+                ?: return@launch
 
-            // Anti-loop cooldown guard (R-ACC-04)
             if (pkg == lastFilledPackage && code == lastFilledCode &&
                 SystemClock.elapsedRealtime() - lastFilledAtMs < COOLDOWN_MS
             ) {
@@ -93,7 +127,33 @@ class SynGoAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        clipboardManager?.removePrimaryClipChangedListener(clipListener)
         serviceScope.cancel()
+    }
+
+    private fun findOtpTextInWindow(node: AccessibilityNodeInfo?): String? {
+        if (node == null) return null
+        val text = node.text?.toString()?.trim()
+        if (!text.isNullOrEmpty() && OTP_REGEX.matches(text)) {
+            return text
+        }
+        val desc = node.contentDescription?.toString()?.trim()
+        if (!desc.isNullOrEmpty() && OTP_REGEX.matches(desc)) {
+            return desc
+        }
+        for (i in 0 until node.childCount) {
+            val found = findOtpTextInWindow(node.getChild(i))
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun copyToClipboardSilently(pin: String) {
+        val current = clipboardManager?.primaryClip?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)?.coerceToText(this)?.toString()?.filter { it.isDigit() }
+        if (current != pin) {
+            clipboardManager?.setPrimaryClip(ClipData.newPlainText("SynGO PIN", pin))
+        }
     }
 
     private fun collectEditableNodes(
@@ -141,7 +201,6 @@ class SynGoAccessibilityService : AccessibilityService() {
             }
         } ?: nodes.singleOrNull() ?: return false
 
-        // Skip if already filled with current code
         if (targetNode.text?.toString() == code) return false
 
         val args = Bundle().apply {
@@ -186,6 +245,8 @@ class SynGoAccessibilityService : AccessibilityService() {
     }
 
     private companion object {
+        const val GOOGLE_AUTH_PACKAGE = "com.google.android.apps.authenticator2"
+        val OTP_REGEX = Regex("""^\d{3}\s?\d{3}$|^\d{6,8}$""")
         const val DEBOUNCE_MS = 150L
         const val COOLDOWN_MS = 5_000L
     }
