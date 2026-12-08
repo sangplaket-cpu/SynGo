@@ -22,8 +22,24 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val ksFile = file("syngo-release.jks")
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = System.getenv("SYNGO_KS_PASS") ?: "syngo123456"
+                keyAlias = "syngo"
+                keyPassword = System.getenv("SYNGO_KS_PASS") ?: "syngo123456"
+            }
+        }
+    }
+
     buildTypes {
         release {
+            val ksFile = file("syngo-release.jks")
+            if (ksFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
