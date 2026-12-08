@@ -134,7 +134,7 @@ class SynGoAccessibilityService : AccessibilityService() {
         // Case 2: Single OTP EditText
         val targetNode = nodes.firstOrNull { node ->
             if (regex != null) {
-                val meta = "${node.hintText.orEmpty()} ${node.viewIdResourceName.orEmpty()} ${node.contentDescription.orEmpty()}"
+                val meta = "${node.hintText ?: ""} ${node.viewIdResourceName ?: ""} ${node.contentDescription ?: ""}"
                 regex.containsMatchIn(meta)
             } else {
                 looksLikeOtpEditText(node)
@@ -152,9 +152,9 @@ class SynGoAccessibilityService : AccessibilityService() {
 
     private fun looksLikeOtpEditText(node: AccessibilityNodeInfo): Boolean {
         val meta = buildString {
-            append(node.hintText.orEmpty()).append(' ')
-            append(node.viewIdResourceName.orEmpty()).append(' ')
-            append(node.contentDescription.orEmpty())
+            append(node.hintText ?: "").append(' ')
+            append(node.viewIdResourceName ?: "").append(' ')
+            append(node.contentDescription ?: "")
         }.lowercase()
 
         return meta.contains("otp") ||
@@ -173,7 +173,7 @@ class SynGoAccessibilityService : AccessibilityService() {
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             if (current.isClickable && current.isEnabled && current.isVisibleToUser) {
-                val label = "${current.text.orEmpty()} ${current.contentDescription.orEmpty()}".lowercase()
+                val label = "${current.text ?: ""} ${current.contentDescription ?: ""}".lowercase()
                 if (keywords.any { label.contains(it) }) {
                     current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     return
