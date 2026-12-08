@@ -48,9 +48,17 @@ jobs:
       - name: Build Release APK (Minified)
         run: gradle assembleRelease --no-daemon --stacktrace
 
-      - name: Upload Release APK (Unsigned)
+      - name: Sign Release APK
+        run: |
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          keytool -genkeypair -v -keystore syngo-ci.jks -storepass syngo123 -keypass syngo123 -alias syngo -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SynGO, OU=Mobile, O=SynGO, L=Jakarta, S=ID, C=ID"
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/SynGO-release-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" sign --ks syngo-ci.jks --ks-pass pass:syngo123 --key-pass pass:syngo123 --out app/build/outputs/apk/release/SynGO-release.apk app/build/outputs/apk/release/SynGO-release-aligned.apk
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose app/build/outputs/apk/release/SynGO-release.apk
+
+      - name: Upload Release APK (Signed & Installable)
         uses: actions/upload-artifact@v4
         with:
-          name: SynGO-release-unsigned-apk
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
-          if-no-files-found: warn
+          name: SynGO-release-apk
+          path: app/build/outputs/apk/release/SynGO-release.apk
+          if-no-files-found: error
