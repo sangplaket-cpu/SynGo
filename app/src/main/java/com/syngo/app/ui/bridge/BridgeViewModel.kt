@@ -26,6 +26,7 @@ import javax.inject.Inject
 data class BridgeUiState(
     val capturedPin: CapturedPin? = null,
     val pinsByPackage: Map<String, CapturedPin> = emptyMap(),
+    val pinsByRule: Map<String, CapturedPin> = emptyMap(),
     val screenReadBlocked: Boolean = false,
     val bindings: List<AppBinding> = emptyList()
 )
@@ -41,12 +42,14 @@ class BridgeViewModel @Inject constructor(
     val uiState: StateFlow<BridgeUiState> = combine(
         capturedOtpHolder.latestPin,
         capturedOtpHolder.pinsByPackage,
+        capturedOtpHolder.pinsByRule,
         capturedOtpHolder.screenReadBlocked,
         bindingRepository.observeBindingsForAccount(BRIDGE_ACCOUNT_ID)
-    ) { pin, byPkg, blocked, bindings ->
+    ) { pin, byPkg, byRule, blocked, bindings ->
         BridgeUiState(
             capturedPin = pin,
             pinsByPackage = byPkg,
+            pinsByRule = byRule,
             screenReadBlocked = blocked,
             bindings = bindings
         )

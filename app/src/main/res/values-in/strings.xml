@@ -42,6 +42,12 @@
     <string name="auth_filter_label">Kata Kunci Akun Google Auth (hanya PIN yang diizinkan)</string>
     <string name="auth_filter_hint">Contoh: Binance, BCA, atau * untuk semua</string>
     <string name="auth_filter_badge">Baca akun: %s</string>
+    <string name="url_filter_dialog_title">URL Target Browser</string>
+    <string name="url_filter_dialog_subtitle">Untuk %s, wajib isi domain/URL situs yang akan memicu auto-paste PIN.</string>
+    <string name="url_filter_label">URL / Domain Target (Wajib)</string>
+    <string name="url_filter_hint">Contoh: binance.com atau github.com</string>
+    <string name="url_filter_badge">URL: %s</string>
+    <string name="save_rule">Simpan Aturan</string>
     <string name="flag_secure_warning">Google Authenticator memblokir pembacaan layar otomatis (FLAG_SECURE). Ketuk PIN 1x di Google Authenticator untuk menyalin, atau impor akun tersebut di tab Vault agar 100% otomatis tanpa ketuk.</string>
     <string name="binding_title">Ikat Aplikasi Tujuan</string>
     <string name="search_apps_hint">Cari aplikasi terpasang</string>

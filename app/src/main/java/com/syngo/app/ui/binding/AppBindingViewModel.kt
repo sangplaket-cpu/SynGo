@@ -105,11 +105,24 @@ class AppBindingViewModel @Inject constructor(
         autoSubmitFlow.value = enabled
     }
 
-    fun bindToApp(app: InstalledAppInfo, onDone: () -> Unit) {
+    fun isBrowserPackage(packageName: String): Boolean {
+        val pkg = packageName.lowercase()
+        return pkg in BROWSER_PACKAGES ||
+            pkg.contains("browser") ||
+            pkg.contains("chrome") ||
+            pkg.contains("firefox")
+    }
+
+    fun bindToApp(
+        app: InstalledAppInfo,
+        targetUrlFilter: String? = null,
+        onDone: () -> Unit
+    ) {
         val accId = accountIdFlow.value
         if (accId.isBlank()) return
         viewModelScope.launch {
             val resolvedFilter = authFilterFlow.value.trim().ifBlank { app.label }
+            val cleanedUrl = targetUrlFilter?.trim()?.takeIf { it.isNotBlank() }
             bindingRepository.upsertBinding(
                 AppBinding(
                     id = UUID.randomUUID().toString(),
@@ -117,6 +130,7 @@ class AppBindingViewModel @Inject constructor(
                     targetPackageName = app.packageName,
                     targetAppLabel = app.label,
                     authLabelFilter = resolvedFilter,
+                    targetUrlFilter = cleanedUrl,
                     inputMode = selectedModeFlow.value,
                     autoSubmit = autoSubmitFlow.value,
                     isEnabled = true
@@ -124,5 +138,23 @@ class AppBindingViewModel @Inject constructor(
             )
             onDone()
         }
+    }
+
+    private companion object {
+        val BROWSER_PACKAGES = setOf(
+            "com.android.chrome",
+            "com.chrome.beta",
+            "com.chrome.dev",
+            "com.brave.browser",
+            "com.microsoft.emmx",
+            "org.mozilla.firefox",
+            "org.mozilla.fenix",
+            "com.opera.browser",
+            "com.opera.mini.native",
+            "com.sec.android.app.sbrowser",
+            "com.vivaldi.browser",
+            "com.duckduckgo.mobile.android",
+            "com.kiwibrowser.browser"
+        )
     }
 }

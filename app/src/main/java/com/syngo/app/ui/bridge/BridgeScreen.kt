@@ -255,7 +255,8 @@ fun BridgeScreen(
                 }
             } else {
                 items(state.bindings, key = { it.id }) { binding ->
-                    val matchedPin = state.pinsByPackage[binding.targetPackageName]
+                    val matchedPin = state.pinsByRule[binding.id]
+                        ?: state.pinsByPackage[binding.targetPackageName]
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
@@ -278,6 +279,16 @@ fun BridgeScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
+                                if (!binding.targetUrlFilter.isNullOrBlank()) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.url_filter_badge,
+                                            binding.targetUrlFilter.orEmpty()
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
                                 Text(
                                     text = binding.targetPackageName,
                                     style = MaterialTheme.typography.bodySmall,

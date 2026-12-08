@@ -97,7 +97,8 @@ class SynGoAccessibilityService : AccessibilityService() {
                     val allowed = filter == "*" ||
                         (filter.isNotEmpty() && label.contains(filter, ignoreCase = true))
                     if (allowed) {
-                        capturedOtpHolder.updatePinForPackage(
+                        capturedOtpHolder.updatePinForRule(
+                            ruleId = rule.id,
                             targetPackage = rule.targetPackageName,
                             rawPin = pin,
                             sourceLabel = label.ifBlank { "Google Authenticator" }
@@ -108,7 +109,7 @@ class SynGoAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Mode 2: Inside a bound target app -> auto-paste the PIN matched for this specific package
+        // Mode 2: Inside a bound target app -> verify browser URL (if set) AND verify OTP is needed
         if (!activePackages.contains(pkg)) return
         lastEventProcessedAtMs = now
 
@@ -117,13 +118,27 @@ class SynGoAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             val bindings = bindingRepository.getActiveBindingsForPackage(pkg)
                 .filter { it.inputMode == InputMode.ACCESSIBILITY || it.inputMode == InputMode.BOTH }
-            val binding = bindings.firstOrNull() ?: return@launch
+            if (bindings.isEmpty()) return@launch
 
-            val allowWildcardClipboard = binding.authLabelFilter.trim() == "*" ||
-                binding.authLabelFilter.isBlank()
+            val needsBrowserUrlCheck = bindings.any { !it.targetUrlFilter.isNullOrBlank() }
+            val currentBrowserUrl = if (needsBrowserUrlCheck) extractBrowserUrl(root) else null
 
-            val code = capturedOtpHolder.getValidPinForPackage(pkg)
-                ?: totpRepository.generateCodeForAccount(binding.accountId)
+            val matchedBinding = bindings.firstOrNull { binding ->
+                val urlFilter = binding.targetUrlFilter?.trim().orEmpty()
+                if (urlFilter.isEmpty()) {
+                    true
+                } else {
+                    val normalizedFilter = normalizeUrlFilter(urlFilter)
+                    !currentBrowserUrl.isNullOrBlank() &&
+                        currentBrowserUrl.contains(normalizedFilter, ignoreCase = true)
+                }
+            } ?: return@launch
+
+            val allowWildcardClipboard = matchedBinding.authLabelFilter.trim() == "*" ||
+                matchedBinding.authLabelFilter.isBlank()
+
+            val code = capturedOtpHolder.getValidPinForRule(matchedBinding.id, pkg)
+                ?: totpRepository.generateCodeForAccount(matchedBinding.accountId)
                 ?: (if (allowWildcardClipboard) capturedOtpHolder.getValidPin() else null)
                 ?: return@launch
 
@@ -137,14 +152,20 @@ class SynGoAccessibilityService : AccessibilityService() {
             collectEditableNodes(root, editableNodes)
             if (editableNodes.isEmpty()) return@launch
 
-            val filled = injectCodeIntoNodes(editableNodes, code, binding.fieldHintRegex)
+            val screenHasOtpContext = hasOtpScreenContext(root)
+            val filled = injectCodeIntoNodes(
+                nodes = editableNodes,
+                code = code,
+                hintRegex = matchedBinding.fieldHintRegex,
+                screenHasOtpContext = screenHasOtpContext
+            )
             if (filled) {
                 lastFilledPackage = pkg
                 lastFilledCode = code
                 lastFilledAtMs = SystemClock.elapsedRealtime()
-                bindingRepository.markBindingUsed(binding.id)
+                bindingRepository.markBindingUsed(matchedBinding.id)
 
-                if (binding.autoSubmit) {
+                if (matchedBinding.autoSubmit) {
                     tryClickSubmitButton(root)
                 }
             }
@@ -159,6 +180,44 @@ class SynGoAccessibilityService : AccessibilityService() {
         super.onDestroy()
         clipboardManager?.removePrimaryClipChangedListener(clipListener)
         serviceScope.cancel()
+    }
+
+    private fun extractBrowserUrl(root: AccessibilityNodeInfo): String? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+            if (isAddressBarViewId(viewId)) {
+                val urlText = node.text?.toString()?.trim()
+                if (!urlText.isNullOrBlank()) return urlText
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return null
+    }
+
+    private fun isAddressBarViewId(viewId: String): Boolean =
+        viewId.contains("url_bar") ||
+            viewId.contains("location_bar") ||
+            viewId.contains("omnibox") ||
+            viewId.contains("mozac_browser_toolbar_url_view") ||
+            viewId.contains("address_bar")
+
+    private fun normalizeUrlFilter(raw: String): String =
+        raw.removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .trimEnd('/')
+
+    private fun hasOtpScreenContext(root: AccessibilityNodeInfo): Boolean {
+        val texts = mutableListOf<String>()
+        collectVisibleTexts(root, texts)
+        if (texts.isEmpty()) return false
+        val joined = texts.joinToString(" ").lowercase()
+        return OTP_CONTEXT_KEYWORDS.any { joined.contains(it) }
     }
 
     private fun hasAnyReadableText(node: AccessibilityNodeInfo?): Boolean {
@@ -214,7 +273,11 @@ class SynGoAccessibilityService : AccessibilityService() {
         out: MutableList<AccessibilityNodeInfo>
     ) {
         if (node == null) return
-        if (node.isEditable && node.isEnabled && node.isVisibleToUser) {
+        val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+        // Never treat a browser's URL bar or search bar as an OTP input field
+        if (node.isEditable && node.isEnabled && node.isVisibleToUser &&
+            !isAddressBarViewId(viewId) && !viewId.contains("search_box")
+        ) {
             out.add(node)
         }
         for (i in 0 until node.childCount) {
@@ -225,10 +288,12 @@ class SynGoAccessibilityService : AccessibilityService() {
     private fun injectCodeIntoNodes(
         nodes: List<AccessibilityNodeInfo>,
         code: String,
-        hintRegex: String?
+        hintRegex: String?,
+        screenHasOtpContext: Boolean
     ): Boolean {
         val regex = hintRegex?.takeIf { it.isNotBlank() }?.let { runCatching { Regex(it, RegexOption.IGNORE_CASE) }.getOrNull() }
 
+        // Case 1: Split-box OTP (e.g. 6 separate 1-char boxes)
         val singleCharBoxes = nodes.filter { it.maxTextLength == 1 }
         if (singleCharBoxes.size == code.length) {
             var allOk = true
@@ -243,6 +308,7 @@ class SynGoAccessibilityService : AccessibilityService() {
             return allOk
         }
 
+        // Case 2: Single OTP EditText (only when field explicitly looks like OTP or screen has OTP context)
         val targetNode = nodes.firstOrNull { node ->
             if (regex != null) {
                 val meta = "${node.hintText ?: ""} ${node.viewIdResourceName ?: ""} ${node.contentDescription ?: ""}"
@@ -250,7 +316,11 @@ class SynGoAccessibilityService : AccessibilityService() {
             } else {
                 looksLikeOtpEditText(node)
             }
-        } ?: nodes.singleOrNull() ?: return false
+        } ?: if (screenHasOtpContext) {
+            nodes.firstOrNull { it.isFocused } ?: nodes.singleOrNull()
+        } else {
+            null
+        } ?: return false
 
         if (targetNode.text?.toString() == code) return false
 
@@ -268,12 +338,14 @@ class SynGoAccessibilityService : AccessibilityService() {
         }.lowercase()
 
         return meta.contains("otp") ||
+            meta.contains("totp") ||
+            meta.contains("2fa") ||
             meta.contains("pin") ||
             meta.contains("code") ||
             meta.contains("kode") ||
             meta.contains("verif") ||
             meta.contains("token") ||
-            node.maxTextLength in 4..8
+            node.maxTextLength in 6..8
     }
 
     private fun tryClickSubmitButton(root: AccessibilityNodeInfo) {
@@ -298,6 +370,12 @@ class SynGoAccessibilityService : AccessibilityService() {
     private companion object {
         const val GOOGLE_AUTH_PACKAGE = "com.google.android.apps.authenticator2"
         val OTP_REGEX = Regex("""^\d{3}\s?\d{3}$|^\d{6,8}$""")
+        val OTP_CONTEXT_KEYWORDS = listOf(
+            "otp", "2fa", "two-factor", "two step", "authenticator",
+            "verification code", "kode verifikasi", "one-time",
+            "security code", "kode keamanan", "6-digit", "6 digit",
+            "enter code", "masukkan kode"
+        )
         const val DEBOUNCE_MS = 150L
         const val COOLDOWN_MS = 5_000L
     }

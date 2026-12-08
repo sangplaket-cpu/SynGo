@@ -42,6 +42,12 @@
     <string name="auth_filter_label">Google Auth Account Keyword (only allowed PINs)</string>
     <string name="auth_filter_hint">e.g. Binance, BCA, or * for any</string>
     <string name="auth_filter_badge">Reads: %s</string>
+    <string name="url_filter_dialog_title">Browser URL Target</string>
+    <string name="url_filter_dialog_subtitle">For %s, enter the exact website domain/URL that should trigger auto-paste.</string>
+    <string name="url_filter_label">Target URL / Domain (Required)</string>
+    <string name="url_filter_hint">e.g. binance.com or github.com</string>
+    <string name="url_filter_badge">URL: %s</string>
+    <string name="save_rule">Save Rule</string>
     <string name="flag_secure_warning">Google Authenticator is blocking screen reading (FLAG_SECURE). Tap the PIN once in Google Authenticator to copy, or import that account in the Vault tab for 0-tap auto-paste.</string>
     <string name="binding_title">Target App Binding</string>
     <string name="search_apps_hint">Search installed apps</string>

@@ -64,6 +64,8 @@ data class AppBindingEntity(
     val targetAppLabel: String,
     @ColumnInfo(name = "auth_label_filter", defaultValue = "")
     val authLabelFilter: String,
+    @ColumnInfo(name = "target_url_filter")
+    val targetUrlFilter: String?,
     @ColumnInfo(name = "input_mode")
     val inputMode: String,
     @ColumnInfo(name = "auto_submit")

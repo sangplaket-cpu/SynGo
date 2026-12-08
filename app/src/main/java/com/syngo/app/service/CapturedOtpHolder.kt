@@ -21,6 +21,9 @@ class CapturedOtpHolder @Inject constructor() {
     private val _pinsByPackage = MutableStateFlow<Map<String, CapturedPin>>(emptyMap())
     val pinsByPackage: StateFlow<Map<String, CapturedPin>> = _pinsByPackage.asStateFlow()
 
+    private val _pinsByRule = MutableStateFlow<Map<String, CapturedPin>>(emptyMap())
+    val pinsByRule: StateFlow<Map<String, CapturedPin>> = _pinsByRule.asStateFlow()
+
     private val _screenReadBlocked = MutableStateFlow(false)
     val screenReadBlocked: StateFlow<Boolean> = _screenReadBlocked.asStateFlow()
 
@@ -28,7 +31,12 @@ class CapturedOtpHolder @Inject constructor() {
         _screenReadBlocked.value = blocked
     }
 
-    fun updatePinForPackage(targetPackage: String, rawPin: String, sourceLabel: String): String? {
+    fun updatePinForRule(
+        ruleId: String,
+        targetPackage: String,
+        rawPin: String,
+        sourceLabel: String
+    ): String? {
         val digitsOnly = rawPin.filter { it.isDigit() }
         if (digitsOnly.length !in 6..8) return null
         val entry = CapturedPin(
@@ -36,6 +44,7 @@ class CapturedOtpHolder @Inject constructor() {
             capturedAtMs = System.currentTimeMillis(),
             source = sourceLabel
         )
+        _pinsByRule.value = _pinsByRule.value + (ruleId to entry)
         _pinsByPackage.value = _pinsByPackage.value + (targetPackage to entry)
         _latestPin.value = entry
         return digitsOnly
@@ -50,6 +59,19 @@ class CapturedOtpHolder @Inject constructor() {
             source = source
         )
         return digitsOnly
+    }
+
+    fun getValidPinForRule(ruleId: String, targetPackage: String, maxAgeMs: Long = 45_000L): String? {
+        val now = System.currentTimeMillis()
+        val byRule = _pinsByRule.value[ruleId]
+        if (byRule != null && now - byRule.capturedAtMs <= maxAgeMs) {
+            return byRule.pin
+        }
+        val byPkg = _pinsByPackage.value[targetPackage]
+        if (byPkg != null && now - byPkg.capturedAtMs <= maxAgeMs) {
+            return byPkg.pin
+        }
+        return null
     }
 
     fun getValidPinForPackage(targetPackage: String, maxAgeMs: Long = 45_000L): String? {
@@ -73,5 +95,6 @@ class CapturedOtpHolder @Inject constructor() {
     fun clear() {
         _latestPin.value = null
         _pinsByPackage.value = emptyMap()
+        _pinsByRule.value = emptyMap()
     }
 }
