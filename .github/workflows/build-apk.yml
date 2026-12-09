@@ -56,7 +56,8 @@ jobs:
           SYNGO_KEY_PASS: ${{ secrets.SYNGO_KEY_PASS }}
         run: |
           if [ -n "$SYNGO_KEYSTORE_BASE64" ]; then
-            echo "$SYNGO_KEYSTORE_BASE64" | base64 -d > app/syngo-release.jks
+            printf '%s' "$SYNGO_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > app/syngo-release.jks
+            keytool -list -keystore app/syngo-release.jks -storepass "$SYNGO_KS_PASS" > /dev/null
             echo "SYNGO_KS_FILE=syngo-release.jks" >> $GITHUB_ENV
             echo "SYNGO_KS_PASS=$SYNGO_KS_PASS" >> $GITHUB_ENV
             echo "SYNGO_KEY_ALIAS=$SYNGO_KEY_ALIAS" >> $GITHUB_ENV
