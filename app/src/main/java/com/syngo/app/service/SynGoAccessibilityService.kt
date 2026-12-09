@@ -93,7 +93,12 @@ class SynGoAccessibilityService : AccessibilityService() {
         if (pkg == packageName) return
 
         val now = SystemClock.elapsedRealtime()
-        if (now - lastEventProcessedAtMs < DEBOUNCE_MS) return
+        val debounce = if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            CONTENT_DEBOUNCE_MS
+        } else {
+            DEBOUNCE_MS
+        }
+        if (now - lastEventProcessedAtMs < debounce) return
 
         // Expire stale pending fetch after 6 seconds and stop listening to Google Authenticator
         pendingFetch?.let { pf ->
@@ -491,7 +496,8 @@ class SynGoAccessibilityService : AccessibilityService() {
             "kode salah", "pin salah", "kedaluwarsa", "kadaluarsa",
             "try again", "coba lagi", "verification failed"
         )
-        const val DEBOUNCE_MS = 150L
+        const val DEBOUNCE_MS = 100L
+        const val CONTENT_DEBOUNCE_MS = 400L
         const val COOLDOWN_MS = 6_000L
         const val PIN_FRESH_MS = 20_000L
         const val FETCH_COOLDOWN_MS = 4_000L
