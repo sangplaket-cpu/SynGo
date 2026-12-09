@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,8 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -50,10 +53,12 @@ fun SettingsScreen(
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var autofillActive by remember { mutableStateOf(viewModel.isAutofillEnabled()) }
     var showLegalDialog by remember { mutableStateOf(false) }
+    var showSetupGuideDialog by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -72,6 +77,24 @@ fun SettingsScreen(
             text = { Text(stringResource(R.string.legal_terms_body)) },
             confirmButton = {
                 Button(onClick = { showLegalDialog = false }) {
+                    Text(stringResource(R.string.ok_button))
+                }
+            }
+        )
+    }
+
+    if (showSetupGuideDialog) {
+        AlertDialog(
+            onDismissRequest = { showSetupGuideDialog = false },
+            title = { Text(stringResource(R.string.setup_guide_title)) },
+            text = {
+                Text(
+                    text = stringResource(R.string.setup_guide_body),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                Button(onClick = { showSetupGuideDialog = false }) {
                     Text(stringResource(R.string.ok_button))
                 }
             }
@@ -212,6 +235,18 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium
                         )
+                        if (u.info.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = stringResource(R.string.release_notes_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = u.info.releaseNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Button(onClick = { viewModel.downloadAndInstall(u.info.downloadUrl) }) {
                             Text(stringResource(R.string.install_update))
                         }
@@ -254,8 +289,16 @@ fun SettingsScreen(
             ) {
                 Text(
                     text = stringResource(R.string.copyright_notice),
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.clickable {
+                        uriHandler.openUri("https://muam.my.id")
+                    }
                 )
+                OutlinedButton(onClick = { showSetupGuideDialog = true }) {
+                    Text(stringResource(R.string.setup_guide_button))
+                }
                 OutlinedButton(onClick = { showLegalDialog = true }) {
                     Text(stringResource(R.string.view_legal_terms))
                 }

@@ -21,20 +21,26 @@ android {
 
     signingConfigs {
         create("release") {
-            val ksFile = file("syngo-release.jks")
-            if (ksFile.exists()) {
+            val ksPath = System.getenv("SYNGO_KS_FILE") ?: "syngo-release.jks"
+            val ksFile = file(ksPath)
+            val ksPass = System.getenv("SYNGO_KS_PASS")
+            val keyAliasEnv = System.getenv("SYNGO_KEY_ALIAS")
+            val keyPass = System.getenv("SYNGO_KEY_PASS")
+            if (ksFile.exists() && !ksPass.isNullOrBlank() && !keyAliasEnv.isNullOrBlank() && !keyPass.isNullOrBlank()) {
                 storeFile = ksFile
-                storePassword = System.getenv("SYNGO_KS_PASS") ?: "syngo123456"
-                keyAlias = "syngo"
-                keyPassword = System.getenv("SYNGO_KS_PASS") ?: "syngo123456"
+                storePassword = ksPass
+                keyAlias = keyAliasEnv
+                keyPassword = keyPass
             }
         }
     }
 
     buildTypes {
         release {
-            val ksFile = file("syngo-release.jks")
-            if (ksFile.exists()) {
+            val ksPath = System.getenv("SYNGO_KS_FILE") ?: "syngo-release.jks"
+            val ksFile = file(ksPath)
+            val ksPass = System.getenv("SYNGO_KS_PASS")
+            if (ksFile.exists() && !ksPass.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
             }
             isMinifyEnabled = true

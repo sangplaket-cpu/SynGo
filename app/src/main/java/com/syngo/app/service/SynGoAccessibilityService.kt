@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -153,8 +154,7 @@ class SynGoAccessibilityService : AccessibilityService() {
             if (capturedForPending) {
                 pf.phase = FetchPhase.RETURNING_TO_TARGET
                 updateServicePackageFilter(includeGoogleAuth = false)
-                // Close Google Authenticator (opened by SynGO) and return immediately to target app
-                performGlobalAction(GLOBAL_ACTION_BACK)
+                closeGoogleAuthAndReturn(pf.targetPackage)
             }
             return
         }
@@ -247,6 +247,27 @@ class SynGoAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun closeGoogleAuthAndReturn(targetPackage: String) {
+        serviceScope.launch {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            delay(250L)
+            if (rootInActiveWindow?.packageName?.toString() == GOOGLE_AUTH_PACKAGE) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                delay(250L)
+            }
+            if (rootInActiveWindow?.packageName?.toString() == GOOGLE_AUTH_PACKAGE) {
+                packageManager.getLaunchIntentForPackage(targetPackage)?.let { intent ->
+                    intent.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    )
+                    startActivity(intent)
+                }
+            }
+        }
+    }
+
     private fun triggerOnDemandAuthFetch(binding: AppBinding) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastFetchAttemptAtMs < FETCH_COOLDOWN_MS) return
@@ -255,6 +276,8 @@ class SynGoAccessibilityService : AccessibilityService() {
         val launchIntent = packageManager.getLaunchIntentForPackage(GOOGLE_AUTH_PACKAGE) ?: return
         launchIntent.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_NO_ANIMATION or
                 Intent.FLAG_ACTIVITY_NO_HISTORY or
                 Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS

@@ -59,7 +59,11 @@
     <string name="downloading_update">Mengunduh pembaruan…</string>
     <string name="up_to_date">Anda sudah menggunakan versi terbaru.</string>
     <string name="legal_section">Tentang &amp; Ketentuan Hukum</string>
-    <string name="copyright_notice">Copyright © 2026 Aam Andrian. Hak cipta dilindungi.</string>
+    <string name="copyright_notice">Copyright © 2026 Aam Andrian (muam.my.id)</string>
+    <string name="setup_guide_button">Cara Pengaturan Aplikasi</string>
+    <string name="setup_guide_title">Panduan Pengaturan SynGO</string>
+    <string name="setup_guide_body">1. Aktifkan Aksesibilitas: Di tab Auto-Paste, ketuk Atur pada Auto-Input Langsung (Aksesibilitas). Di Android 14+/ColorOS 16, jika terkunci Setelan Terbatas, buka Pengaturan HP &gt; Aplikasi &gt; SynGO &gt; titik tiga ⋮ &gt; Izinkan setelan terbatas.\n\n2. Aktifkan Autofill (Opsional): Ketuk Atur pada Layanan Autofill Android lalu pilih SynGO.\n\n3. Tambah Aturan Target: Ketuk tombol +, isi Kata Kunci Akun Google Auth (misal GitHub), lalu pilih aplikasi tujuan. Jika memilih Browser (Chrome, dll.), wajib isi URL/domain pemicu.\n\n4. Buka Google Authenticator 1x saat setting. Setelahnya SynGO diam (hemat baterai) dan hanya mengambil PIN otomatis saat Anda membuka URL/aplikasi target.</string>
+    <string name="release_notes_label">Catatan pembaruan &amp; perbaikan:</string>
     <string name="view_legal_terms">Ketentuan Penggunaan &amp; Disclaimer Hukum</string>
     <string name="legal_terms_body">1. Khusus Non-Perbankan: Aplikasi SynGO hanya diperuntukkan untuk produktivitas pribadi pada layanan non-perbankan agar lebih aman.\n\n2. Privasi &amp; Aktivitas: Aplikasi hanya berjalan pada aplikasi/URL target yang Anda setting dan tidak merekam aktivitas lain di HP Anda.\n\n3. Ketentuan Hukum &amp; Pelepasan Tanggung Jawab: Pengguna bertanggung jawab penuh atas penggunaan aplikasi sesuai hukum yang berlaku (termasuk UU ITE dan peraturan terkait). Apabila terjadi penyalahgunaan atau tindakan bersifat kriminal, pembuat aplikasi (Aam Andrian) tidak memiliki hubungan apa pun dan dibebaskan dari segala tuntutan hukum.</string>
     <string name="ok_button">Mengerti</string>

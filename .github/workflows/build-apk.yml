@@ -48,6 +48,28 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+      - name: Prepare Release Keystore
+        env:
+          SYNGO_KEYSTORE_BASE64: ${{ secrets.SYNGO_KEYSTORE_BASE64 }}
+          SYNGO_KS_PASS: ${{ secrets.SYNGO_KS_PASS }}
+          SYNGO_KEY_ALIAS: ${{ secrets.SYNGO_KEY_ALIAS }}
+          SYNGO_KEY_PASS: ${{ secrets.SYNGO_KEY_PASS }}
+        run: |
+          if [ -n "$SYNGO_KEYSTORE_BASE64" ]; then
+            echo "$SYNGO_KEYSTORE_BASE64" | base64 -d > app/syngo-release.jks
+            echo "SYNGO_KS_FILE=syngo-release.jks" >> $GITHUB_ENV
+            echo "SYNGO_KS_PASS=$SYNGO_KS_PASS" >> $GITHUB_ENV
+            echo "SYNGO_KEY_ALIAS=$SYNGO_KEY_ALIAS" >> $GITHUB_ENV
+            echo "SYNGO_KEY_PASS=$SYNGO_KEY_PASS" >> $GITHUB_ENV
+          else
+            EPHEMERAL_PASS=$(openssl rand -hex 16)
+            keytool -genkeypair -v -keystore app/syngo-release.jks -storepass "$EPHEMERAL_PASS" -keypass "$EPHEMERAL_PASS" -alias syngo -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Aam Andrian, OU=SynGO, O=SynGO, L=Jakarta, S=ID, C=ID"
+            echo "SYNGO_KS_FILE=syngo-release.jks" >> $GITHUB_ENV
+            echo "SYNGO_KS_PASS=$EPHEMERAL_PASS" >> $GITHUB_ENV
+            echo "SYNGO_KEY_ALIAS=syngo" >> $GITHUB_ENV
+            echo "SYNGO_KEY_PASS=$EPHEMERAL_PASS" >> $GITHUB_ENV
+          fi
+
       - name: Build Release APK (Minified & Signed)
         run: gradle assembleRelease --no-daemon --stacktrace
 
@@ -69,5 +91,5 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: SynGO v1.0.${{ github.run_number }}
-          body: Automatic release build for SynGO (signed with consistent keystore for direct in-app update).
+          generate_release_notes: true
           files: app/build/outputs/apk/release/app-release.apk

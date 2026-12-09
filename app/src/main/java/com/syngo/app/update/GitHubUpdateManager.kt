@@ -17,6 +17,7 @@ import javax.inject.Singleton
 data class UpdateInfo(
     val latestVersion: String,
     val downloadUrl: String,
+    val releaseNotes: String,
     val isUpdateAvailable: Boolean
 )
 
@@ -42,6 +43,7 @@ class GitHubUpdateManager @Inject constructor(
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(body)
                 val tag = json.optString("tag_name", "").removePrefix("v")
+                val releaseNotes = json.optString("body", "").trim()
                 val assets = json.optJSONArray("assets")
                 var apkUrl = ""
                 if (assets != null) {
@@ -60,6 +62,7 @@ class GitHubUpdateManager @Inject constructor(
                 UpdateInfo(
                     latestVersion = tag.ifBlank { BuildConfig.VERSION_NAME },
                     downloadUrl = apkUrl,
+                    releaseNotes = releaseNotes,
                     isUpdateAvailable = available
                 )
             } finally {
